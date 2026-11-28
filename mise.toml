@@ -1,0 +1,48 @@
+[tools]
+go = "1.27.4"
+golangci-lint = "2.15.0"
+actionlint = "1.7.12"
+betterleaks = "2.0.0-rc.9"
+
+[tasks.build]
+description = "Build bin/lucius"
+run = "go build -trimpath -o bin/lucius ./cmd/lucius"
+
+[tasks.test]
+description = "Run all tests with the race detector"
+run = "go test -race ./..."
+
+[tasks.lint]
+description = "Lint Go code and GitHub workflows"
+run = [
+  "golangci-lint run",
+  "test ! -d .github/workflows || actionlint",
+]
+
+[tasks.vuln]
+description = "Check dependencies for known vulnerabilities"
+run = "go tool govulncheck ./..."
+
+[tasks.secrets]
+description = "Scan the git history for committed secrets"
+run = "betterleaks git . --no-banner --redact"
+
+[tasks.check]
+description = "Run everything CI runs"
+depends = ["lint", "test", "vuln", "secrets"]
+
+[tasks."db:up"]
+description = "Start local Postgres and wait until it is healthy"
+run = "docker compose up -d --wait postgres"
+
+[tasks."db:down"]
+description = "Stop local Postgres (data volume kept)"
+run = "docker compose down"
+
+[tasks."db:psql"]
+description = "Open psql against local Postgres"
+run = "docker compose exec postgres psql -U lucius -d lucius"
+
+[tasks.image]
+description = "Build the container image"
+run = "docker build -t lucius:dev ."

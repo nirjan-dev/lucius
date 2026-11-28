@@ -1,0 +1,8 @@
+/bin/
+.env
+coverage.out
+
+# Local SQLite spools and their WAL files
+*.db
+*.db-shm
+*.db-wal
