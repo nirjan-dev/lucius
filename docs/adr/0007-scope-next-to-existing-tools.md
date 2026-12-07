@@ -1,0 +1,3 @@
+# Don't rebuild what omp stats and tokenomics-viewer already show
+
+`omp stats` (cost, cache, latency, errors and quota windows for one machine) and ClickHouse's tokenomics-viewer (a local cost dashboard for omp, Claude Code, Codex and others) already cover general usage views. Lucius reports what they lack: per-request context attribution, helper-call spend by purpose, data from several machines, and recommendations that are applied and then measured. Both tools serve as independent checks on Lucius's numbers. Also out of scope: error-triage dashboards (agentsview, Claude Code's `/insights`), model routing and live quota trackers.

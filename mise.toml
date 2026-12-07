@@ -1,0 +1,65 @@
+[tools]
+go = "1.27.4"
+golangci-lint = "2.15.0"
+actionlint = "1.7.12"
+betterleaks = "2.0.0-rc.9"
+
+[tasks.build]
+description = "Build bin/lucius"
+run = "go build -trimpath -o bin/lucius ./cmd/lucius"
+
+[tasks.test]
+description = "Run unit and contract tests with the race detector (contract tests need Docker)"
+run = "go test -race ./..."
+
+[tasks."test:unit"]
+description = "Run fast tests only: no containers, no stack"
+run = "go test -race -short ./..."
+
+[tasks."test:contract"]
+description = "Run the contract suites against fakes and real adapters (needs Docker)"
+run = "go test -race -run Contract ./..."
+
+[tasks."test:acceptance"]
+description = "Run the acceptance specifications against the compose stack"
+depends = ["stack:up"]
+run = "go test -race -tags acceptance -run Acceptance ./..."
+
+[tasks.lint]
+description = "Lint Go code and GitHub workflows"
+run = [
+  "golangci-lint run",
+  "test ! -d .github/workflows || actionlint",
+]
+
+[tasks.vuln]
+description = "Check dependencies for known vulnerabilities"
+run = "go tool govulncheck ./..."
+
+[tasks.secrets]
+description = "Scan the git history for committed secrets"
+run = "betterleaks git . --no-banner --redact"
+
+[tasks.check]
+description = "Run everything CI runs"
+depends = ["lint", "test", "vuln", "secrets"]
+
+[tasks."stack:up"]
+description = "Start MySQL and ClickHouse (with Keeper) and wait until healthy"
+run = "docker compose up -d --wait"
+
+[tasks."stack:down"]
+description = "Stop the stack (data volumes kept)"
+run = "docker compose down"
+
+[tasks.mysql]
+description = "Open a MySQL shell as the lucius user"
+run = "docker compose exec mysql sh -c 'exec mysql -u lucius -p\"$MYSQL_PASSWORD\" lucius'"
+
+[tasks.ch]
+description = "Open a ClickHouse client as the lucius user"
+run = "docker compose exec clickhouse sh -c 'exec clickhouse-client --user lucius --password \"$CLICKHOUSE_PASSWORD\"'"
+
+[tasks.image]
+description = "Build the container image"
+run = "docker build -t lucius:dev ."
