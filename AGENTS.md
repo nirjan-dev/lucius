@@ -8,7 +8,7 @@ This is a learning project. The owner writes the **core** by hand:
 
 - session parsing, and the collector's cursor and spool
 - ingest, idempotency and delivery
-- the Postgres schema and migrations
+- the MySQL and ClickHouse schemas and migrations
 - analyser SQL and recommendation rules
 - redaction
 

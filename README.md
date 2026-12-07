@@ -4,7 +4,7 @@ Lucius reads my coding-agent sessions and tells me what to change: how context g
 
 Named after Lucius Fox, who picks the right gear for each job and manages the budget.
 
-Status: M0, design. Private for now.
+Status: Phase 0. The stack and phases are decided in [`docs/adr/`](docs/adr/); terms are in [`GLOSSARY.md`](GLOSSARY.md). Private for now.
 
 ## Development
 
@@ -12,10 +12,21 @@ Needs [mise](https://mise.jdx.dev/) and Docker.
 
 ```sh
 mise install
-cp .env.example .env    # then set POSTGRES_PASSWORD
-mise run db:up
+cp .env.example .env    # then set the MySQL and ClickHouse passwords
+mise run stack:up       # MySQL 8.4 and ClickHouse 26.8 with embedded Keeper
 mise run check          # what CI runs
 mise run build && bin/lucius version
 ```
+
+Tests come in tiers:
+
+| Task | Runs | Needs |
+|---|---|---|
+| `mise run test:unit` | everything that passes `-short` | Go |
+| `mise run test:contract` | `*Contract*` suites, against fakes and real adapters | Docker |
+| `mise run test` | unit and contract tests | Docker |
+| `mise run test:acceptance` | `Acceptance*` specifications built with `-tags acceptance` | the compose stack |
+
+Tests that start containers skip themselves under `-short`. Fixtures are synthetic; see [`testdata/omp/README.md`](testdata/omp/README.md).
 
 `mise tasks` lists the other tasks.

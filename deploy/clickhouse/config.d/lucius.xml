@@ -1,0 +1,43 @@
+<!--
+  Single ClickHouse server with embedded Keeper (ADR-0006).
+  The same file is mounted by compose and by the testcontainers helpers, so
+  tests run against the configuration that ships.
+  Table-level settings (deduplication window, fsync) live in the migrations.
+-->
+<clickhouse>
+    <timezone>UTC</timezone>
+
+    <keeper_server>
+        <tcp_port>9181</tcp_port>
+        <server_id>1</server_id>
+        <log_storage_path>/var/lib/clickhouse/coordination/log</log_storage_path>
+        <snapshot_storage_path>/var/lib/clickhouse/coordination/snapshots</snapshot_storage_path>
+        <!-- Lets the Phase 5 cluster add Keeper nodes without restarting this one. -->
+        <enable_reconfiguration>true</enable_reconfiguration>
+        <coordination_settings>
+            <operation_timeout_ms>10000</operation_timeout_ms>
+            <session_timeout_ms>30000</session_timeout_ms>
+            <raft_logs_level>warning</raft_logs_level>
+        </coordination_settings>
+        <raft_configuration>
+            <server>
+                <id>1</id>
+                <!-- A hostname, not an IP, so the cluster drills can move nodes. -->
+                <hostname>clickhouse-01</hostname>
+                <port>9234</port>
+            </server>
+        </raft_configuration>
+    </keeper_server>
+
+    <zookeeper>
+        <node>
+            <host>clickhouse-01</host>
+            <port>9181</port>
+        </node>
+    </zookeeper>
+
+    <macros>
+        <shard>01</shard>
+        <replica>clickhouse-01</replica>
+    </macros>
+</clickhouse>
