@@ -12,6 +12,13 @@ linters:
     - rowserrcheck
     - sqlclosecheck
     - unconvert
+  exclusions:
+    rules:
+      # Acceptance tests build lucius and the CLI driver runs it; the
+      # binary path is a variable on purpose.
+      - path: (_test\.go|^adapters/cli/)
+        linters: [gosec]
+        text: G204
 
 formatters:
   enable:
