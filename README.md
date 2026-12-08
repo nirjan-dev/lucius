@@ -23,7 +23,7 @@ Tests come in tiers:
 | Task | Runs | Needs |
 |---|---|---|
 | `mise run test:unit` | everything that passes `-short` | Go |
-| `mise run test:contract` | `*Contract*` suites, against fakes and real adapters | Docker |
+| `mise run test:contract` | `*Contract*` suites, against fakes and real stores | Docker |
 | `mise run test` | unit and contract tests | Docker |
 | `mise run test:acceptance` | `Acceptance*` specifications built with `-tags acceptance` | the compose stack |
 

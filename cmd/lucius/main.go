@@ -7,13 +7,15 @@ import (
 	"os"
 
 	"github.com/nirjan-dev/lucius/adapters/cli"
+	"github.com/nirjan-dev/lucius/domain/harness/omp"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
 func main() {
-	if err := cli.Run(os.Args[1:], os.Stdout, version); err != nil {
+	app := cli.App{Out: os.Stdout, Version: version, BuildReport: omp.Report}
+	if err := app.Run(os.Args[1:]); err != nil {
 		fmt.Fprintf(os.Stderr, "lucius: %v\n\n%s", err, cli.HelpText)
 		os.Exit(2)
 	}

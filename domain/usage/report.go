@@ -2,8 +2,8 @@
 // requests and tokens, independent of how the report is delivered.
 package usage
 
-// ModelUsage is one model's requests and tokens, as the report shows them.
-type ModelUsage struct {
+// ModelTotals is one model's summed requests and tokens, as the report shows them.
+type ModelTotals struct {
 	Model      string
 	Requests   int
 	Input      int64
@@ -14,5 +14,5 @@ type ModelUsage struct {
 
 // Report is what a user learns from Lucius, whichever way it is delivered.
 type Report struct {
-	Models []ModelUsage
+	Models []ModelTotals
 }

@@ -30,7 +30,7 @@ func ReportSpecification(t *testing.T, lucius Lucius) {
 	assert.NoError(t, err)
 
 	want := usage.Report{
-		Models: []usage.ModelUsage{
+		Models: []usage.ModelTotals{
 			{Model: "acme/large-1",
 				Requests:   1,
 				Input:      1000,

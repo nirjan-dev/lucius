@@ -17,7 +17,7 @@ description = "Run fast tests only: no containers, no stack"
 run = "go test -race -short ./..."
 
 [tasks."test:contract"]
-description = "Run the contract suites against fakes and real adapters (needs Docker)"
+description = "Run the contract suites against fakes and real stores (needs Docker)"
 run = "go test -race -run Contract ./..."
 
 [tasks."test:acceptance"]

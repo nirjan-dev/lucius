@@ -16,6 +16,10 @@ In the core, work as a **tutor and reviewer**: explain, point to docs, review th
 
 Agents own the **plumbing**: Dockerfile, compose, mise tasks, CI, dashboard templates and CSS, API clients for external catalogues, generated structs, and fixtures the owner specifies.
 
+## Code layout
+
+Before adding a package, read `docs/adr/0009-package-layout.md`: `adapters/` holds only ways users drive Lucius (CLI, HTTP servers, web UI) with their test drivers; harness parsing is domain; stores live under `storage/`. Production code imports domain types, never `specifications`.
+
 ## Data
 
 Real session data stays on the machines that produced it. Fixtures under `testdata/` are synthetic: written by hand or generated, never copied from a real transcript, prompt, path or account.

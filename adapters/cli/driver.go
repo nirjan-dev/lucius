@@ -26,14 +26,14 @@ func (d Driver) Ship(sessions fs.FS) error {
 // reportJSON is what `lucius report --format json` prints: the CLI's output
 // contract, kept apart from the specification's types.
 type reportJSON struct {
-	Usage []struct {
+	Models []struct {
 		Model      string `json:"model"`
 		Requests   int    `json:"requests"`
 		Input      int64  `json:"input_tokens"`
 		Output     int64  `json:"output_tokens"`
 		CacheRead  int64  `json:"cache_read_tokens"`
 		CacheWrite int64  `json:"cache_write_tokens"`
-	} `json:"usage"`
+	} `json:"models"`
 }
 
 func (d Driver) Report() (usage.Report, error) {
@@ -52,14 +52,14 @@ func (d Driver) Report() (usage.Report, error) {
 		return usage.Report{}, fmt.Errorf("decode lucius report: %w", err)
 	}
 	var report usage.Report
-	for _, u := range out.Usage {
-		report.Models = append(report.Models, usage.ModelUsage{
-			Model:      u.Model,
-			Requests:   u.Requests,
-			Input:      u.Input,
-			Output:     u.Output,
-			CacheRead:  u.CacheRead,
-			CacheWrite: u.CacheWrite,
+	for _, m := range out.Models {
+		report.Models = append(report.Models, usage.ModelTotals{
+			Model:      m.Model,
+			Requests:   m.Requests,
+			Input:      m.Input,
+			Output:     m.Output,
+			CacheRead:  m.CacheRead,
+			CacheWrite: m.CacheWrite,
 		})
 	}
 	return report, nil
