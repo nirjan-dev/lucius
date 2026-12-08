@@ -1,4 +1,3 @@
-// Package cli drives a built lucius binary, the way a user would.
 package cli
 
 import (
@@ -11,9 +10,10 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/nirjan-dev/lucius/specifications"
+	"github.com/nirjan-dev/lucius/domain/usage"
 )
 
+// Driver runs the lucius binary at Binary. Ship copies sessions into Dir.
 type Driver struct {
 	Binary string
 	Dir    string
@@ -36,7 +36,7 @@ type reportJSON struct {
 	} `json:"usage"`
 }
 
-func (d Driver) Report() (specifications.Report, error) {
+func (d Driver) Report() (usage.Report, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
@@ -44,16 +44,16 @@ func (d Driver) Report() (specifications.Report, error) {
 	cmd := exec.CommandContext(ctx, d.Binary, "report", "--local", d.Dir, "--format", "json")
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
-		return specifications.Report{}, fmt.Errorf("lucius report: %w: %s", err, stderr.String())
+		return usage.Report{}, fmt.Errorf("lucius report: %w: %s", err, stderr.String())
 	}
 
 	var out reportJSON
 	if err := json.Unmarshal(stdout.Bytes(), &out); err != nil {
-		return specifications.Report{}, fmt.Errorf("decode lucius report: %w", err)
+		return usage.Report{}, fmt.Errorf("decode lucius report: %w", err)
 	}
-	var report specifications.Report
+	var report usage.Report
 	for _, u := range out.Usage {
-		report.Models = append(report.Models, specifications.ModelUsage{
+		report.Models = append(report.Models, usage.ModelUsage{
 			Model:      u.Model,
 			Requests:   u.Requests,
 			Input:      u.Input,

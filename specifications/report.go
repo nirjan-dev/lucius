@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/alecthomas/assert/v2"
+	"github.com/nirjan-dev/lucius/domain/usage"
 )
 
 //go:embed testdata
@@ -13,22 +14,7 @@ var testdata embed.FS
 
 type Lucius interface {
 	Ship(sessions fs.FS) error
-	Report() (Report, error)
-}
-
-// ModelUsage is one model's requests and tokens, as the report shows them.
-type ModelUsage struct {
-	Model      string
-	Requests   int
-	Input      int64
-	Output     int64
-	CacheRead  int64
-	CacheWrite int64
-}
-
-// Report is what a user learns from Lucius, whichever way it is delivered.
-type Report struct {
-	Models []ModelUsage
+	Report() (usage.Report, error)
 }
 
 func ReportSpecification(t *testing.T, lucius Lucius) {
@@ -43,8 +29,8 @@ func ReportSpecification(t *testing.T, lucius Lucius) {
 	got, err := lucius.Report()
 	assert.NoError(t, err)
 
-	want := Report{
-		[]ModelUsage{
+	want := usage.Report{
+		Models: []usage.ModelUsage{
 			{Model: "acme/large-1",
 				Requests:   1,
 				Input:      1000,
