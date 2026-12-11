@@ -9,7 +9,7 @@ import (
 	"github.com/nirjan-dev/lucius/specifications"
 )
 
-func TestLuciusCLI(t *testing.T) {
+func TestAcceptanceReportCLI(t *testing.T) {
 	bin := buildCLI(t)
 	specifications.ReportSpecification(t, cli.Driver{Binary: bin, Dir: t.TempDir()})
 }
