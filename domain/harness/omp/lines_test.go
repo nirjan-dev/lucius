@@ -1,5 +1,7 @@
 package omp_test
 
+import "strings"
+
 // Test inputs: single omp session lines in omp 19.1.1's real shapes, cut down
 // to the fields Lucius reads. Join them with "\n" to build a session file.
 // Token counts differ per field so a swapped field fails a test.
@@ -34,4 +36,44 @@ const (
 const (
 	truncated = `{"type":"message","id":"e9","parentId":"e8","message":{"role":"assis` // cut off mid-write
 	notJSON   = `this is not json`
+)
+
+// longToolResult is a tool result line of at least size bytes. Real sessions
+// have lines up to about 659 KB, past bufio.Scanner's default limit
+// (bufio.MaxScanTokenSize, 64 KiB).
+func longToolResult(size int) string {
+	const chunk = `export const price = 100;\n` // raw string: `\n` is a JSON escape here
+	text := strings.Repeat(chunk, size/len(chunk)+1)
+	return `{"type":"message","id":"e7","parentId":"e6","message":{"role":"toolResult","toolCallId":"call_01","toolName":"read","content":[{"type":"text","text":"` + text + `"}],"isError":false}}`
+}
+
+// A sessions folder as omp lays it out, with paths relative to the folder
+// --local points at. A main session is <cwd>/<stem>.jsonl; the directory
+// <cwd>/<stem>/ holds its subagent sessions and other files omp writes.
+const (
+	mainSessionPath = "--srv-dev-shop--/2026-11-02T10-00-00-000Z_s1.jsonl"
+	sessionDir      = "--srv-dev-shop--/2026-11-02T10-00-00-000Z_s1/"
+)
+
+// decoy is a whole session with one request. It fills files Report must not
+// read, so reading one changes the totals instead of passing unnoticed.
+const decoy = header2 + "\n" + assistantMedium1 + "\n"
+
+// notSessions are the kinds of file found next to sessions in a real omp
+// folder (names made up, shapes real), each holding decoy.
+var notSessions = map[string]string{
+	"--srv-dev-shop--/.2026-11-02T10-00-00-000Z_s1.jsonl.lock.os": decoy, // lock file
+	sessionDir + ".Explore.jsonl.lock.os":                         decoy, // a subagent's lock file
+	sessionDir + "blobs/42-7kq3vx9m2abc1":                         decoy, // content blob: no extension
+	sessionDir + "local/0.log":                                    decoy, // scratch output
+	sessionDir + "Explore.md":                                     decoy, // a subagent's final answer
+	sessionDir + "url-search/4mz8q1wr7c2kd.json":                  decoy, // fetched page: .json, not .jsonl
+}
+
+// editLogPath is omp's edit log: a .jsonl file that is not a session. Its
+// lines record file edits; none is a request, so reading it leaves the totals
+// unchanged.
+const (
+	editLogPath = sessionDir + "changes.jsonl"
+	editLog     = `{"type":"change","agent":"main","at":"2026-11-02T10:00:21.000Z","tool":"edit","path":"src/products.ts","base":"a1b2c3","sum":"d4e5f6","edit":"+export const minPrice = 0;"}` + "\n"
 )
