@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"strings"
 
 	"github.com/nirjan-dev/lucius/domain/usage"
 )
@@ -27,27 +28,45 @@ type reportOutput struct {
 }
 
 type modelOutput struct {
-	Model      string `json:"model"`
-	Requests   int    `json:"requests"`
-	Input      int64  `json:"input_tokens"`
-	Output     int64  `json:"output_tokens"`
-	CacheRead  int64  `json:"cache_read_tokens"`
-	CacheWrite int64  `json:"cache_write_tokens"`
+	Model        string      `json:"model"`
+	Requests     int         `json:"requests"`
+	Input        int64       `json:"input_tokens"`
+	Output       int64       `json:"output_tokens"`
+	CacheRead    int64       `json:"cache_read_tokens"`
+	CacheWrite   int64       `json:"cache_write_tokens"`
+	TotalTokens  int64       `json:"total_tokens"`
+	Cost         json.Number `json:"cost_usd"`
+	CacheHitRate int64       `json:"cache_hit_rate_bps"`
 }
 
 func newReportOutput(r usage.Report) reportOutput {
 	out := reportOutput{Models: []modelOutput{}} // [] rather than null when empty
 	for _, m := range r.Models {
 		out.Models = append(out.Models, modelOutput{
-			Model:      m.Model,
-			Requests:   m.Requests,
-			Input:      m.Input,
-			Output:     m.Output,
-			CacheRead:  m.CacheRead,
-			CacheWrite: m.CacheWrite,
+			Model:        m.Model,
+			Requests:     m.Requests,
+			Input:        m.Input,
+			Output:       m.Output,
+			CacheRead:    m.CacheRead,
+			CacheWrite:   m.CacheWrite,
+			TotalTokens:  m.TotalTokens,
+			Cost:         json.Number(dollars(m.Cost)),
+			CacheHitRate: int64(m.CacheHitRate),
 		})
 	}
 	return out
+}
+
+// dollars writes an amount exactly, without float64: 99650000 nano-dollars is
+// "0.09965", and whole amounts have no decimal point.
+func dollars(n usage.NanoUSD) string {
+	sign := ""
+	if n < 0 {
+		sign, n = "-", -n
+	}
+	const nano = 1_000_000_000
+	s := fmt.Sprintf("%s%d.%09d", sign, n/nano, n%nano)
+	return strings.TrimSuffix(strings.TrimRight(s, "0"), ".")
 }
 
 // HelpText is the top-level usage message, printed by `lucius help` and after

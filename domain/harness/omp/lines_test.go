@@ -14,12 +14,12 @@ const (
 
 // Requests: assistant messages.
 const (
-	// acme/large-1: input 1000, output 200, cacheRead 3000, cacheWrite 400.
-	assistantLarge1 = `{"type":"message","id":"e4","parentId":"e3","message":{"role":"assistant","provider":"acme","model":"large-1","usage":{"input":1000,"output":200,"cacheRead":3000,"cacheWrite":400}}}`
-	// acme/large-1 again: input 500, output 100, cacheRead 4000, cacheWrite 50.
-	assistantLarge2 = `{"type":"message","id":"e6","parentId":"e5","message":{"role":"assistant","provider":"acme","model":"large-1","usage":{"input":500,"output":100,"cacheRead":4000,"cacheWrite":50}}}`
-	// acme/medium-1: input 700, output 150, cacheRead 2000, cacheWrite 300.
-	assistantMedium1 = `{"type":"message","id":"e8","parentId":"e7","message":{"role":"assistant","provider":"acme","model":"medium-1","usage":{"input":700,"output":150,"cacheRead":2000,"cacheWrite":300}}}`
+	// acme/large-1: input 1000, output 200, cacheRead 3000, cacheWrite 400; cost $0.014.
+	assistantLarge1 = `{"type":"message","id":"e4","parentId":"e3","message":{"role":"assistant","provider":"acme","model":"large-1","usage":{"input":1000,"output":200,"cacheRead":3000,"cacheWrite":400,"cost":{"total":0.014}}}}`
+	// acme/large-1 again: input 500, output 100, cacheRead 4000, cacheWrite 50; cost $0.0073125.
+	assistantLarge2 = `{"type":"message","id":"e6","parentId":"e5","message":{"role":"assistant","provider":"acme","model":"large-1","usage":{"input":500,"output":100,"cacheRead":4000,"cacheWrite":50,"cost":{"total":0.0073125}}}}`
+	// acme/medium-1: input 700, output 150, cacheRead 2000, cacheWrite 300; cost $0.00405.
+	assistantMedium1 = `{"type":"message","id":"e8","parentId":"e7","message":{"role":"assistant","provider":"acme","model":"medium-1","usage":{"input":700,"output":150,"cacheRead":2000,"cacheWrite":300,"cost":{"total":0.00405}}}}`
 )
 
 // Lines that are not Requests and should be skipped.
