@@ -3,88 +3,83 @@ package omp
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"io/fs"
-	"log"
+	"math"
 	"path"
 
 	"github.com/nirjan-dev/lucius/domain/usage"
 )
 
 func Report(sessions fs.FS) (usage.Report, error) {
-	report := usage.Report{
-		Models: []usage.ModelTotals{{}},
-	}
-
 	sessionFiles, err := findSessionFiles(sessions)
 	if err != nil {
-		return report, err
+		return usage.Report{}, err
 	}
 
-	// for each file, parse the lines and calculate the values
+	var requests []usage.Request
 	for _, file := range sessionFiles {
-		modelTotals, err := calculateModelTotalsFromFile(sessions, file)
+		fileRequests, err := requestsFromFile(sessions, file)
 		if err != nil {
-			return report, err
+			return usage.Report{}, err
 		}
-		report.Models[0] = modelTotals
+		requests = append(requests, fileRequests...)
 	}
 
-	return report, nil
+	return usage.Report{Models: usage.Totals(requests)}, nil
 }
 
-func calculateModelTotalsFromFile(sessions fs.FS, file string) (usage.ModelTotals, error) {
-	modelTotals := usage.ModelTotals{}
+func requestsFromFile(sessions fs.FS, file string) (requests []usage.Request, err error) {
 	openedFile, err := sessions.Open(file)
 	if err != nil {
-		return modelTotals, err
+		return nil, err
 	}
-	defer func() {
-		err := openedFile.Close()
-		if err != nil {
-			log.Fatalf("error closing session file %v", err)
-		}
-	}()
+	defer func() { err = errors.Join(err, openedFile.Close()) }()
 
 	reader := bufio.NewReader(openedFile)
+	var seenHeader bool
 	for {
 		readLine, err := reader.ReadBytes('\n')
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
-			break
+			return nil, fmt.Errorf("omp: read %s: %w", file, err)
 		}
 
-		var request requestObject
-		err = json.Unmarshal(readLine, &request)
-
-		if err != nil {
-			continue
-		}
-		if request.Type != "message" || request.Message.Role != "assistant" {
+		var request sessionLineObject
+		if err := json.Unmarshal(readLine, &request); err != nil {
 			continue
 		}
 
-		modelTotals := usage.ModelTotals{
+		if request.Type == "session" {
+			seenHeader = true
+			continue
+		}
+
+		if !seenHeader || request.Type != "message" || request.Message.Role != "assistant" {
+			continue
+		}
+
+		requests = append(requests, usage.Request{
 			Model:      request.Message.Provider + "/" + request.Message.Model,
-			Requests:   1,
 			Input:      request.Message.Usage.Input,
 			Output:     request.Message.Usage.Output,
 			CacheRead:  request.Message.Usage.CacheRead,
 			CacheWrite: request.Message.Usage.CacheWrite,
-		}
-
-		return modelTotals, nil
+			Cost:       usage.NanoUSD(math.Round(request.Message.Usage.Cost.Total * 1e9)),
+		})
 	}
 
-	return modelTotals, nil
+	return requests, nil
 }
 
 func findSessionFiles(dir fs.FS) ([]string, error) {
 	var files []string
 
-	err := fs.WalkDir(dir, ".", func(filepath string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(dir, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -94,7 +89,7 @@ func findSessionFiles(dir fs.FS) ([]string, error) {
 		if path.Ext(d.Name()) != ".jsonl" {
 			return nil
 		}
-		files = append(files, filepath)
+		files = append(files, p)
 		return nil
 	})
 	if err != nil {
@@ -103,7 +98,7 @@ func findSessionFiles(dir fs.FS) ([]string, error) {
 	return files, err
 }
 
-type requestObject struct {
+type sessionLineObject struct {
 	Type    string
 	Message struct {
 		Role     string
@@ -114,6 +109,9 @@ type requestObject struct {
 			Output     int64
 			CacheRead  int64
 			CacheWrite int64
+			Cost       struct {
+				Total float64 // USD, as omp priced the request
+			}
 		}
 	}
 }

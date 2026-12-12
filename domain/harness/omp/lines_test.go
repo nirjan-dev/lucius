@@ -51,8 +51,9 @@ func longToolResult(size int) string {
 // --local points at. A main session is <cwd>/<stem>.jsonl; the directory
 // <cwd>/<stem>/ holds its subagent sessions and other files omp writes.
 const (
-	mainSessionPath = "--srv-dev-shop--/2026-11-02T10-00-00-000Z_s1.jsonl"
-	sessionDir      = "--srv-dev-shop--/2026-11-02T10-00-00-000Z_s1/"
+	mainSessionPath   = "--srv-dev-shop--/2026-11-02T10-00-00-000Z_s1.jsonl"
+	sessionDir        = "--srv-dev-shop--/2026-11-02T10-00-00-000Z_s1/"
+	secondSessionPath = "--srv-dev-blog--/2026-11-03T09-00-00-000Z_s2.jsonl" // pairs with header2
 )
 
 // decoy is a whole session with one request. It fills files Report must not
