@@ -9,5 +9,3 @@ type Request struct {
 	CacheWrite int64
 	Cost       NanoUSD // API-equivalent, as the harness priced it
 }
-
-type Requests []Request

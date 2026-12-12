@@ -10,7 +10,7 @@ import (
 func TestUsageTotals(t *testing.T) {
 	cases := []struct {
 		Name     string
-		Requests usage.Requests
+		Requests []usage.Request
 		Want     []usage.ModelTotals
 	}{
 		{
@@ -135,8 +135,7 @@ func TestUsageTotals(t *testing.T) {
 
 	for _, test := range cases {
 		t.Run(test.Name, func(t *testing.T) {
-			got, err := usage.Totals(test.Requests)
-			assert.NoError(t, err)
+			got := usage.Totals(test.Requests)
 			assert.Equal(t, test.Want, got)
 		})
 	}

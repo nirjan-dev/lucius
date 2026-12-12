@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"io/fs"
+	"log"
 	"path"
 
 	"github.com/nirjan-dev/lucius/domain/usage"
@@ -38,7 +39,12 @@ func calculateModelTotalsFromFile(sessions fs.FS, file string) (usage.ModelTotal
 	if err != nil {
 		return modelTotals, err
 	}
-	defer openedFile.Close()
+	defer func() {
+		err := openedFile.Close()
+		if err != nil {
+			log.Fatalf("error closing session file %v", err)
+		}
+	}()
 
 	reader := bufio.NewReader(openedFile)
 	for {

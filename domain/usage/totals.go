@@ -7,17 +7,18 @@ import (
 
 // Totals sums requests per model. Rows come ordered by cost, then total
 // tokens, then model name.
-func Totals(requests Requests) ([]ModelTotals, error) {
+func Totals(requests []Request) []ModelTotals {
 
-	modelRequestsMap := map[string]*ModelTotals{}
+	totalsByModel := map[string]*ModelTotals{}
 
 	for _, request := range requests {
-		modelTotalForRequest, exists := modelRequestsMap[request.Model]
+		modelTotalForRequest, exists := totalsByModel[request.Model]
 
 		if !exists {
 			modelTotalForRequest = &ModelTotals{
 				Model: request.Model,
 			}
+			totalsByModel[request.Model] = modelTotalForRequest
 		}
 
 		modelTotalForRequest.Requests++
@@ -27,24 +28,15 @@ func Totals(requests Requests) ([]ModelTotals, error) {
 		modelTotalForRequest.CacheWrite += request.CacheWrite
 		modelTotalForRequest.Cost += request.Cost
 
-		modelRequestsMap[request.Model] = modelTotalForRequest
 	}
 
 	modelTotals := []ModelTotals{}
 
-	for model, modelTotalRequest := range modelRequestsMap {
-		prompt := modelTotalRequest.Input + modelTotalRequest.CacheRead + modelTotalRequest.CacheWrite
-		modelTotals = append(modelTotals, ModelTotals{
-			Model:        model,
-			Requests:     modelTotalRequest.Requests,
-			Input:        modelTotalRequest.Input,
-			Output:       modelTotalRequest.Output,
-			CacheRead:    modelTotalRequest.CacheRead,
-			CacheWrite:   modelTotalRequest.CacheWrite,
-			TotalTokens:  prompt + modelTotalRequest.Output,
-			Cost:         modelTotalRequest.Cost,
-			CacheHitRate: basisPoints(modelTotalRequest.CacheRead, prompt),
-		})
+	for _, modelTotal := range totalsByModel {
+		prompt := modelTotal.Input + modelTotal.CacheRead + modelTotal.CacheWrite
+		modelTotal.TotalTokens = prompt + modelTotal.Output
+		modelTotal.CacheHitRate = basisPoints(modelTotal.CacheRead, prompt)
+		modelTotals = append(modelTotals, *modelTotal)
 	}
 
 	slices.SortFunc(modelTotals, func(a, b ModelTotals) int {
@@ -54,7 +46,7 @@ func Totals(requests Requests) ([]ModelTotals, error) {
 			cmp.Compare(a.Model, b.Model),
 		)
 	})
-	return modelTotals, nil
+	return modelTotals
 }
 
 // basisPoints is part ÷ whole rounded to the nearest basis point, using only
