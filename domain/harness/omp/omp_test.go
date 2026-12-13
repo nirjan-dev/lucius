@@ -133,6 +133,10 @@ func TestReport(t *testing.T) {
 			sessions: failingFS{MapFS: fstest.MapFS{mainSessionPath: file(header1, assistantLarge1, assistantLarge2)}, path: mainSessionPath, after: int64(len(header1 + "\n" + assistantLarge1 + "\n"))},
 			wantErr:  errDiskRead,
 		},
+		{
+			name:     "session reads can parse helper model calls",
+			sessions: fstest.MapFS{mainSessionPath: file(header1, assistantLarge1, helperSmall1)}, want: onlyLarge1AndThenHelperSmall1,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -165,6 +169,16 @@ func unterminated(lines ...string) *fstest.MapFile {
 var onlyLarge1 = usage.Report{Models: []usage.ModelTotals{
 	{Model: "acme/large-1", Requests: 1, Input: 1000, Output: 200, CacheRead: 3000, CacheWrite: 400, TotalTokens: 4600, Cost: 14_000_000, CacheHitRate: 6818},
 }}
+
+var onlyLarge1AndThenHelperSmall1 = usage.Report{Models: append([]usage.ModelTotals{}, onlyLarge1.Models[0], usage.ModelTotals{
+	Model:        "acme/small-1",
+	Requests:     1,
+	Input:        600,
+	Output:       20,
+	TotalTokens:  620,
+	Cost:         700_000,
+	CacheHitRate: 0,
+})}
 
 // withNotSessions adds every file in notSessions to sessions.
 func withNotSessions(sessions fstest.MapFS) fstest.MapFS {

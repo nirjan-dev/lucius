@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"math"
 	"path"
+	"slices"
 
 	"github.com/nirjan-dev/lucius/domain/usage"
 )
@@ -59,18 +60,34 @@ func requestsFromFile(sessions fs.FS, file string) (requests []usage.Request, er
 			continue
 		}
 
-		if !seenHeader || request.Type != "message" || request.Message.Role != "assistant" {
+		if !seenHeader {
 			continue
 		}
 
-		requests = append(requests, usage.Request{
-			Model:      request.Message.Provider + "/" + request.Message.Model,
-			Input:      request.Message.Usage.Input,
-			Output:     request.Message.Usage.Output,
-			CacheRead:  request.Message.Usage.CacheRead,
-			CacheWrite: request.Message.Usage.CacheWrite,
-			Cost:       usage.NanoUSD(math.Round(request.Message.Usage.Cost.Total * 1e9)),
-		})
+		if !slices.Contains([]string{"model_usage", "message"}, request.Type) {
+			continue
+		}
+
+		if request.Message.Role == "assistant" {
+			requests = append(requests, usage.Request{
+				Model:      request.Message.Provider + "/" + request.Message.Model,
+				Input:      request.Message.Usage.Input,
+				Output:     request.Message.Usage.Output,
+				CacheRead:  request.Message.Usage.CacheRead,
+				CacheWrite: request.Message.Usage.CacheWrite,
+				Cost:       usage.NanoUSD(math.Round(request.Message.Usage.Cost.Total * 1e9)),
+			})
+		} else if request.Usage.Cost.Total > 0 {
+			requests = append(requests, usage.Request{
+				Model:      request.Provider + "/" + request.Model,
+				Input:      request.Usage.Input,
+				Output:     request.Usage.Output,
+				CacheRead:  request.Usage.CacheRead,
+				CacheWrite: request.Usage.CacheWrite,
+				Cost:       usage.NanoUSD(math.Round(request.Usage.Cost.Total * 1e9)),
+			})
+		}
+
 	}
 
 	return requests, nil
@@ -104,14 +121,22 @@ type sessionLineObject struct {
 		Role     string
 		Model    string
 		Provider string
-		Usage    struct {
-			Input      int64
-			Output     int64
-			CacheRead  int64
-			CacheWrite int64
-			Cost       struct {
-				Total float64 // USD, as omp priced the request
-			}
-		}
+		Usage    sessionLineUsage
+	}
+	Completion struct {
+		Reply string
+	}
+	Usage    sessionLineUsage
+	Provider string
+	Model    string
+}
+
+type sessionLineUsage struct {
+	Input      int64
+	Output     int64
+	CacheRead  int64
+	CacheWrite int64
+	Cost       struct {
+		Total float64 // USD, as omp priced the request
 	}
 }

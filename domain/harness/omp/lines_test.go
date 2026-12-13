@@ -22,6 +22,13 @@ const (
 	assistantMedium1 = `{"type":"message","id":"e8","parentId":"e7","message":{"role":"assistant","provider":"acme","model":"medium-1","usage":{"input":700,"output":150,"cacheRead":2000,"cacheWrite":300,"cost":{"total":0.00405}}}}`
 )
 
+// Helper calls: model_usage entries. Unlike assistant messages, provider,
+// model and usage sit at the top level of the line, not under "message".
+const (
+	// acme/small-1, purpose title: input 600, output 20, no cache; cost $0.0007.
+	helperSmall1 = `{"type":"model_usage","id":"e9","parentId":"e8","purpose":"title","provider":"acme","model":"small-1","usage":{"input":600,"output":20,"cacheRead":0,"cacheWrite":0,"cost":{"total":0.0007}},"completion":{"reply":"<title>Add price filter</title>"}}`
+)
+
 // Lines that are not Requests and should be skipped.
 const (
 	title    = `{"type":"title","v":1,"title":"Add price filter","source":"auto","updatedAt":"2026-11-02T10:00:31.000Z","pad":"   "}`
