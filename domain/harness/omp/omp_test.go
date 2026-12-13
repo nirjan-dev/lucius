@@ -134,8 +134,14 @@ func TestReport(t *testing.T) {
 			wantErr:  errDiskRead,
 		},
 		{
-			name:     "session reads can parse helper model calls",
-			sessions: fstest.MapFS{mainSessionPath: file(header1, assistantLarge1, helperSmall1)}, want: onlyLarge1AndThenHelperSmall1,
+			name:     "a helper call counts under its own model",
+			sessions: fstest.MapFS{mainSessionPath: file(header1, assistantLarge1, helperSmall1)},
+			want:     onlyLarge1AndThenHelperSmall1,
+		},
+		{
+			name:     "a helper call before the session header is skipped",
+			sessions: fstest.MapFS{mainSessionPath: file(helperSmall1, header1, assistantLarge1)},
+			want:     onlyLarge1,
 		},
 	}
 	for _, tc := range cases {

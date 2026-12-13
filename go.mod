@@ -4,7 +4,10 @@ go 1.27.4
 
 tool golang.org/x/vuln/cmd/govulncheck
 
-require github.com/alecthomas/assert/v2 v2.11.0
+require (
+	github.com/alecthomas/assert/v2 v2.11.0
+	pgregory.net/rapid v1.3.0
+)
 
 require (
 	github.com/alecthomas/repr v0.4.0 // indirect

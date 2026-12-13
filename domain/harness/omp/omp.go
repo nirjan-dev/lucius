@@ -9,11 +9,12 @@ import (
 	"io/fs"
 	"math"
 	"path"
-	"slices"
 
 	"github.com/nirjan-dev/lucius/domain/usage"
 )
 
+// Report reads every omp session file under sessions and totals their
+// requests per model.
 func Report(sessions fs.FS) (usage.Report, error) {
 	sessionFiles, err := findSessionFiles(sessions)
 	if err != nil {
@@ -32,6 +33,8 @@ func Report(sessions fs.FS) (usage.Report, error) {
 	return usage.Report{Models: usage.Totals(requests)}, nil
 }
 
+// requestsFromFile returns the requests in one session file: assistant
+// messages and helper calls that come after the session header.
 func requestsFromFile(sessions fs.FS, file string) (requests []usage.Request, err error) {
 	openedFile, err := sessions.Open(file)
 	if err != nil {
@@ -50,47 +53,39 @@ func requestsFromFile(sessions fs.FS, file string) (requests []usage.Request, er
 			return nil, fmt.Errorf("omp: read %s: %w", file, err)
 		}
 
-		var request sessionLineObject
-		if err := json.Unmarshal(readLine, &request); err != nil {
+		var line sessionLine
+		if err := json.Unmarshal(readLine, &line); err != nil {
 			continue
 		}
 
-		if request.Type == "session" {
+		switch line.Type {
+		case "session":
 			seenHeader = true
-			continue
+		case "message":
+			if seenHeader && line.Message.Role == "assistant" {
+				requests = append(requests, toRequest(line.Message.Provider, line.Message.Model, line.Message.Usage))
+			}
+		case "model_usage":
+			if seenHeader {
+				requests = append(requests, toRequest(line.Provider, line.Model, line.Usage))
+			}
 		}
-
-		if !seenHeader {
-			continue
-		}
-
-		if !slices.Contains([]string{"model_usage", "message"}, request.Type) {
-			continue
-		}
-
-		if request.Message.Role == "assistant" {
-			requests = append(requests, usage.Request{
-				Model:      request.Message.Provider + "/" + request.Message.Model,
-				Input:      request.Message.Usage.Input,
-				Output:     request.Message.Usage.Output,
-				CacheRead:  request.Message.Usage.CacheRead,
-				CacheWrite: request.Message.Usage.CacheWrite,
-				Cost:       usage.NanoUSD(math.Round(request.Message.Usage.Cost.Total * 1e9)),
-			})
-		} else if request.Usage.Cost.Total > 0 {
-			requests = append(requests, usage.Request{
-				Model:      request.Provider + "/" + request.Model,
-				Input:      request.Usage.Input,
-				Output:     request.Usage.Output,
-				CacheRead:  request.Usage.CacheRead,
-				CacheWrite: request.Usage.CacheWrite,
-				Cost:       usage.NanoUSD(math.Round(request.Usage.Cost.Total * 1e9)),
-			})
-		}
-
 	}
 
 	return requests, nil
+}
+
+// toRequest builds a Request from the fields assistant messages and helper
+// calls share; they only differ in where those fields sit in the line.
+func toRequest(provider, model string, u sessionLineUsage) usage.Request {
+	return usage.Request{
+		Model:      provider + "/" + model,
+		Input:      u.Input,
+		Output:     u.Output,
+		CacheRead:  u.CacheRead,
+		CacheWrite: u.CacheWrite,
+		Cost:       usage.NanoUSD(math.Round(u.Cost.Total * 1e9)),
+	}
 }
 
 func findSessionFiles(dir fs.FS) ([]string, error) {
@@ -115,20 +110,20 @@ func findSessionFiles(dir fs.FS) ([]string, error) {
 	return files, err
 }
 
-type sessionLineObject struct {
+// sessionLine is one line of an omp session file, cut down to the fields
+// Lucius reads. It has no field that can hold text, so prompts, replies and
+// tool output are never decoded.
+type sessionLine struct {
 	Type    string
-	Message struct {
+	Message struct { // assistant messages
 		Role     string
 		Model    string
 		Provider string
 		Usage    sessionLineUsage
 	}
-	Completion struct {
-		Reply string
-	}
-	Usage    sessionLineUsage
-	Provider string
+	Provider string // helper calls (model_usage)
 	Model    string
+	Usage    sessionLineUsage
 }
 
 type sessionLineUsage struct {

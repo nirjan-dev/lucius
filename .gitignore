@@ -2,6 +2,10 @@
 .env
 coverage.out
 
+# rapid writes a fail file here when a property fails; turn the minimal case
+# into an example test instead of committing it
+**/testdata/rapid/
+
 # Local SQLite spools and their WAL files
 *.db
 *.db-shm

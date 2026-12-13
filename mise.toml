@@ -8,9 +8,12 @@ betterleaks = "2.0.0-rc.9"
 description = "Build bin/lucius"
 run = "go build -trimpath -o bin/lucius ./cmd/lucius"
 
+# -count=1 on the tasks that run acceptance tests: they build lucius with
+# `go build` at run time, which Go's test cache does not track, so a cached
+# pass can hide a change in domain code.
 [tasks.test]
 description = "Run every test with the race detector: unit, contract and acceptance (contract tests need Docker)"
-run = "go test -race ./..."
+run = "go test -race -count=1 ./..."
 
 [tasks."test:unit"]
 description = "Run every test except the acceptance specifications; no containers"
@@ -22,7 +25,12 @@ run = "go test -race -run Contract ./..."
 
 [tasks."test:acceptance"]
 description = "Run only the acceptance specifications (TestAcceptance*), through the built lucius binary"
-run = "go test -race -run '^TestAcceptance' ./..."
+run = "go test -race -count=1 -run '^TestAcceptance' ./..."
+
+[tasks."test:property"]
+description = "Run only the property tests (TestProperty*), with 10,000 generated cases each instead of 100"
+env = { RAPID_CHECKS = "10000" }
+run = "go test -count=1 -run '^TestProperty' ./..."
 
 [tasks.lint]
 description = "Lint Go code and GitHub workflows"
