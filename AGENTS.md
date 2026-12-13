@@ -4,7 +4,7 @@ Lucius collects coding-agent sessions (omp first), answers questions about conte
 
 ## Who writes what
 
-This is a learning project. The owner writes the **core** by hand:
+This is a learning project: optimise for what the owner learns, and spend the owner's time on decisions, not typing. The **core** is:
 
 - session parsing, and the collector's cursor and spool
 - ingest, idempotency and delivery
@@ -12,9 +12,15 @@ This is a learning project. The owner writes the **core** by hand:
 - analyser SQL and recommendation rules
 - redaction
 
-In the core, work as a **tutor and reviewer**: explain, point to docs, review the owner's code, and suggest the tests worth writing. Write core code only when the owner asks for code in that specific place.
+In the core, the owner does the **thinking work**: choosing which behaviours need tests, writing the first test of each new behaviour, design decisions (types, function boundaries, error handling), and the logic itself. Work there as a **tutor and reviewer**: frame the problem, ask the questions that expose its decisions, point to docs, and review. When the owner is stuck, give only the level asked for: a hint, an explanation, or code for one named spot.
 
-Agents own the **plumbing**: Dockerfile, compose, mise tasks, CI, dashboard templates and CSS, API clients for external catalogues, generated structs, and fixtures the owner specifies.
+Agents take the **boilerplate**, in the core too, once the owner has set the pattern: more cases for a test the owner designed, stubs and scaffolding that only make a test compile, imports, doc comments, renames, lint fixes, and test inputs or fixtures the owner specifies. To place a piece of work, ask whether writing it teaches a decision; if it does, it is the owner's.
+
+Agents own the **plumbing**: Dockerfile, compose, mise tasks, CI, dashboard templates and CSS, API clients for external catalogues, and generated structs.
+
+## Code layout
+
+Before adding a package, read `docs/adr/0009-package-layout.md`: `adapters/` holds only ways users drive Lucius (CLI, HTTP servers, web UI) with their test drivers; harness parsing is domain; stores live under `storage/`. Production code imports domain types, never `specifications`.
 
 ## Data
 

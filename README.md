@@ -22,11 +22,12 @@ Tests come in tiers:
 
 | Task | Runs | Needs |
 |---|---|---|
-| `mise run test:unit` | everything that passes `-short` | Go |
-| `mise run test:contract` | `*Contract*` suites, against fakes and real adapters | Docker |
-| `mise run test` | unit and contract tests | Docker |
-| `mise run test:acceptance` | `Acceptance*` specifications built with `-tags acceptance` | the compose stack |
+| `mise run test:unit` | every test except `TestAcceptance*`, under `-short` | Go |
+| `mise run test:acceptance` | only the `TestAcceptance*` specifications, through the built `lucius` binary | Go |
+| `mise run test:property` | only the `TestProperty*` tests, with 10,000 generated cases each (`test:unit` runs them with 100) | Go |
+| `mise run test:contract` | `*Contract*` suites, against fakes and real stores | Docker |
+| `mise run test` | everything above | Docker |
 
-Tests that start containers skip themselves under `-short`. Fixtures are synthetic; see [`testdata/omp/README.md`](testdata/omp/README.md).
+Acceptance tests are named `TestAcceptance…` and run a specification from `specifications/` through a driver. Property tests are named `TestProperty…` and use [rapid](https://pkg.go.dev/pgregory.net/rapid); a failing one writes its shrunk input under `testdata/rapid/` (ignored by git). Tests that start containers skip themselves under `-short`. Fixtures are synthetic; see [`testdata/omp/README.md`](testdata/omp/README.md).
 
 `mise tasks` lists the other tasks.

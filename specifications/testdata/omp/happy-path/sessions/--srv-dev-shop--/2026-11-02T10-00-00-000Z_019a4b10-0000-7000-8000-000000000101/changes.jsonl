@@ -1,0 +1,1 @@
+{"type":"change","agent":"main","at":"2026-11-02T10:02:25.000Z","tool":"edit","path":"src/format.ts","base":"a1b2c3","sum":"d4e5f6","edit":"+export const currency = \"EUR\";"}

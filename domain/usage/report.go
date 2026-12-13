@@ -1,0 +1,31 @@
+// Package usage is the report's vocabulary: what Lucius tells a user about
+// requests and tokens, independent of how the report is delivered.
+package usage
+
+// NanoUSD is an amount of US dollars in billionths, so sums stay exact.
+type NanoUSD int64
+
+// BasisPoints is a rate in hundredths of a percent: 10000 is 100%.
+type BasisPoints int64
+
+// ModelTotals is one model's summed requests and tokens, as the report shows them.
+type ModelTotals struct {
+	Model       string
+	Requests    int
+	Input       int64
+	Output      int64
+	CacheRead   int64
+	CacheWrite  int64
+	TotalTokens int64 // input + output + cache read + cache write
+	// Cost is API-equivalent: what the harness priced the requests at, not
+	// what a subscription charges.
+	Cost NanoUSD
+	// CacheHitRate is cache read ÷ prompt tokens (input + cache read + cache
+	// write), computed from the totals and rounded to the nearest basis point.
+	CacheHitRate BasisPoints
+}
+
+// Report is what a user learns from Lucius, whichever way it is delivered.
+type Report struct {
+	Models []ModelTotals
+}
