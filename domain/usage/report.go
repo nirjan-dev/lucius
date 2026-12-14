@@ -2,6 +2,8 @@
 // requests and tokens, independent of how the report is delivered.
 package usage
 
+import "time"
+
 // NanoUSD is an amount of US dollars in billionths, so sums stay exact.
 type NanoUSD int64
 
@@ -28,4 +30,13 @@ type ModelTotals struct {
 // Report is what a user learns from Lucius, whichever way it is delivered.
 type Report struct {
 	Models []ModelTotals
+	Period Period
+}
+
+// Period is the span of time a report covers: requests that finished at or
+// after From and before To. A nil end is open, so an all-time report has
+// neither.
+type Period struct {
+	From *time.Time
+	To   *time.Time
 }

@@ -38,14 +38,44 @@ type reportJSON struct {
 		Cost         json.Number `json:"cost_usd"`
 		CacheHitRate int64       `json:"cache_hit_rate_bps"`
 	} `json:"models"`
+	Period struct {
+		From *time.Time `json:"from"`
+		To   *time.Time `json:"to"`
+	} `json:"period"`
 }
 
 func (d Driver) Report() (usage.Report, error) {
+	return d.report()
+}
+
+func (d Driver) ReportForTheLast(period time.Duration) (usage.Report, error) {
+	since, err := sinceFlag(period)
+	if err != nil {
+		return usage.Report{}, err
+	}
+	return d.report("--since", since)
+}
+
+// sinceFlag writes period the way --since takes it: whole days, else whole
+// hours. The CLI accepts nothing finer.
+func sinceFlag(period time.Duration) (string, error) {
+	const day = 24 * time.Hour
+	switch {
+	case period > 0 && period%day == 0:
+		return fmt.Sprintf("%dd", period/day), nil
+	case period > 0 && period%time.Hour == 0:
+		return fmt.Sprintf("%dh", period/time.Hour), nil
+	}
+	return "", fmt.Errorf("--since takes a whole number of hours or days, not %s", period)
+}
+
+func (d Driver) report(flags ...string) (usage.Report, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
+	args := append([]string{"report", "--local", d.Dir, "--format", "json"}, flags...)
 	var stdout, stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, d.Binary, "report", "--local", d.Dir, "--format", "json")
+	cmd := exec.CommandContext(ctx, d.Binary, args...)
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
 		return usage.Report{}, fmt.Errorf("lucius report: %w: %s", err, stderr.String())
@@ -55,7 +85,7 @@ func (d Driver) Report() (usage.Report, error) {
 	if err := json.Unmarshal(stdout.Bytes(), &out); err != nil {
 		return usage.Report{}, fmt.Errorf("decode lucius report: %w", err)
 	}
-	var report usage.Report
+	report := usage.Report{Period: usage.Period{From: out.Period.From, To: out.Period.To}}
 	for _, m := range out.Models {
 		cost, err := nanoUSD(m.Cost)
 		if err != nil {
