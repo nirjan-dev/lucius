@@ -7,11 +7,15 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/alecthomas/assert/v2"
 	"github.com/nirjan-dev/lucius/adapters/cli"
 	"github.com/nirjan-dev/lucius/domain/usage"
 )
+
+// emptyModelsCLIOutput is what report prints when the built report has no models.
+const emptyModelsCLIOutput = `{"models":[]}` + "\n"
 
 func TestReport(t *testing.T) {
 	dir := t.TempDir()
@@ -21,8 +25,8 @@ func TestReport(t *testing.T) {
 		wantErr bool
 		wantOut string
 	}{
-		{"json report", []string{"report", "--local", dir, "--format", "json"}, false, `{"models":[]}` + "\n"},
-		{"--local=dir form, default format", []string{"report", "-local=" + dir}, false, `{"models":[]}` + "\n"},
+		{"json report", []string{"report", "--local", dir, "--format", "json"}, false, emptyModelsCLIOutput},
+		{"--local=dir form, default format", []string{"report", "-local=" + dir}, false, emptyModelsCLIOutput},
 		{"missing --local", []string{"report"}, true, ""},
 		{"format without a value", []string{"report", "--local", dir, "--format"}, true, ""},
 		{"unknown flag", []string{"report", "--local", dir, "--nope"}, true, ""},
@@ -51,6 +55,65 @@ func TestReport(t *testing.T) {
 			assert.Equal(t, tc.wantOut, out.String())
 		})
 	}
+}
+
+func TestReportSince(t *testing.T) {
+	now := time.Date(2026, 12, 15, 10, 30, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	lastPeriod := func(ago time.Duration) usage.Period {
+		from, to := now.Add(-ago), now
+		return usage.Period{From: &from, To: &to}
+	}
+
+	t.Run("builds the report for the period a listed value names", func(t *testing.T) {
+		cases := []struct {
+			since []string
+			want  usage.Period
+		}{
+			{nil, usage.Period{}},
+			{[]string{"--since", "1h"}, lastPeriod(time.Hour)},
+			{[]string{"--since", "24h"}, lastPeriod(24 * time.Hour)},
+			{[]string{"--since", "2d"}, lastPeriod(2 * 24 * time.Hour)},
+			{[]string{"--since", "3d"}, lastPeriod(3 * 24 * time.Hour)},
+			{[]string{"--since", "7d"}, lastPeriod(7 * 24 * time.Hour)},
+			{[]string{"--since=14d"}, lastPeriod(14 * 24 * time.Hour)},
+			{[]string{"--since", "30d"}, lastPeriod(30 * 24 * time.Hour)},
+			{[]string{"--since", "90d"}, lastPeriod(90 * 24 * time.Hour)},
+		}
+		for _, tc := range cases {
+			var out bytes.Buffer
+			stub := &StubReportBuilder{}
+			app := cli.App{Out: &out, BuildReport: stub.BuildReport, Now: clock}
+
+			err := app.Run(append([]string{"report", "--local", t.TempDir()}, tc.since...))
+			assert.NoError(t, err, "%q", tc.since)
+			assert.Equal(t, tc.want, stub.Period, "%q", tc.since)
+			assert.Equal(t, emptyModelsCLIOutput, out.String(), "%q", tc.since)
+		}
+	})
+
+	t.Run("rejects any other value without building a report", func(t *testing.T) {
+		for _, since := range []string{
+			"1y",         // years were left out on purpose
+			"12h",        // a well-formed duration that isn't listed
+			"1d",         // 24h spelled another way
+			"7D",         // values are case-sensitive
+			"-7d",        // no negative periods
+			"yesterday",  // not a duration
+			"7",          // no unit
+			"2026-12-01", // dates are out of scope
+			"",           // an empty value is not the same as no flag
+		} {
+			var out bytes.Buffer
+			stub := &StubReportBuilder{}
+			app := cli.App{Out: &out, BuildReport: stub.BuildReport, Now: clock}
+
+			err := app.Run([]string{"report", "--local", t.TempDir(), "--since=" + since})
+			assert.Error(t, err, "%q", since)
+			assert.Zero(t, stub.Sessions, "%q", since)
+			assert.Equal(t, "", out.String(), "%q", since)
+		}
+	})
 }
 
 func TestReportPrintsTheBuiltReport(t *testing.T) {
@@ -115,9 +178,10 @@ type StubReportBuilder struct {
 	Report   usage.Report
 	Err      error
 	Sessions fs.FS
+	Period   usage.Period
 }
 
-func (s *StubReportBuilder) BuildReport(sessions fs.FS) (usage.Report, error) {
-	s.Sessions = sessions
+func (s *StubReportBuilder) BuildReport(sessions fs.FS, period usage.Period) (usage.Report, error) {
+	s.Sessions, s.Period = sessions, period
 	return s.Report, s.Err
 }

@@ -146,7 +146,7 @@ func TestReport(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := omp.Report(tc.sessions)
+			got, err := omp.Report(tc.sessions, usage.Period{})
 			if tc.wantErr != nil {
 				assert.IsError(t, err, tc.wantErr)
 				return

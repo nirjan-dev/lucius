@@ -29,9 +29,9 @@ func ReportSpecification(t *testing.T, lucius Lucius) {
 	assert.Equal(t, everyRequest, report.Models)
 	assertPeriodHasNoStartOrEnd(t, report.Period)
 
-	// For the last 12 hours, the report counts only the blog session's requests.
-	report, err = lucius.ReportForTheLast(12 * time.Hour)
+	// For the last hour, the report counts only the blog session's requests.
+	report, err = lucius.ReportForTheLast(time.Hour)
 	assert.NoError(t, err)
 	assert.Equal(t, blogRequestsOnly, report.Models)
-	assertPeriodStartsAgoAndEndsNow(t, 12*time.Hour, report.Period)
+	assertPeriodStartsAgoAndEndsNow(t, time.Hour, report.Period)
 }

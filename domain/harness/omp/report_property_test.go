@@ -18,7 +18,7 @@ func singleSession(ls []string) fstest.MapFS {
 
 // mustReport runs omp.Report and fails the case on an error.
 func mustReport(t *rapid.T, sessions fstest.MapFS) usage.Report {
-	report, err := omp.Report(sessions)
+	report, err := omp.Report(sessions, usage.Period{})
 	if err != nil {
 		t.Fatalf("Report: %v", err)
 	}

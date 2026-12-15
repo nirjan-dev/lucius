@@ -15,7 +15,7 @@ import (
 
 // Report reads every omp session file under sessions and totals their
 // requests per model.
-func Report(sessions fs.FS) (usage.Report, error) {
+func Report(sessions fs.FS, period usage.Period) (usage.Report, error) {
 	sessionFiles, err := findSessionFiles(sessions)
 	if err != nil {
 		return usage.Report{}, err
