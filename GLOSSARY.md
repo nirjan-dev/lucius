@@ -24,6 +24,10 @@ _Avoid_: run, conversation, thread
 A **Session** started by another **Session** to do delegated work, linked to its parent.
 _Avoid_: child, task
 
+**Project**:
+The working directory a **Session** ran in.
+_Avoid_: repo, workspace, folder
+
 **Request**:
 One model call inside a **Session**, with its tokens, cost and **Context snapshot**.
 _Avoid_: turn, message, call
@@ -31,6 +35,14 @@ _Avoid_: turn, message, call
 **Helper call**:
 A **Request** the **Harness** makes for itself rather than for the conversation (titles, recaps, compaction, completion probes), labelled with its purpose.
 _Avoid_: side call, oneshot, model usage
+
+**Tool call**:
+One use of a tool by the model inside a **Session**, with whether it failed and how much output it returned.
+_Avoid_: tool use, function call, action
+
+**Skill load**:
+A **Tool call** that reads a skill's instructions into a **Session**'s context.
+_Avoid_: skill use, skill call
 
 **Compaction**:
 The point where a **Harness** shrinks a **Session**'s context, recorded with tokens before and after.

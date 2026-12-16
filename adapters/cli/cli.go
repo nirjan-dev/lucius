@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/nirjan-dev/lucius/domain/usage"
 )
@@ -18,13 +19,57 @@ import (
 type App struct {
 	Out         io.Writer
 	Version     string
-	BuildReport func(sessions fs.FS) (usage.Report, error)
+	BuildReport func(sessions fs.FS, period usage.Period) (usage.Report, error)
+	// Now is the clock --since counts back from.
+	Now func() time.Time
+}
+
+// sincePeriods are the values --since accepts, in the order help lists them.
+var sincePeriods = []struct {
+	value  string
+	period time.Duration
+}{
+	{"1h", time.Hour},
+	{"24h", 24 * time.Hour},
+	{"2d", 2 * 24 * time.Hour},
+	{"3d", 3 * 24 * time.Hour},
+	{"7d", 7 * 24 * time.Hour},
+	{"14d", 14 * 24 * time.Hour},
+	{"30d", 30 * 24 * time.Hour},
+	{"90d", 90 * 24 * time.Hour},
+}
+
+// sinceChoices lists the values --since accepts, for help and errors.
+func sinceChoices() string {
+	values := make([]string, len(sincePeriods))
+	for i, p := range sincePeriods {
+		values[i] = p.value
+	}
+	return strings.Join(values, ", ")
+}
+
+// parseSince returns how far back a --since value reaches.
+func parseSince(value string) (time.Duration, error) {
+	for _, p := range sincePeriods {
+		if p.value == value {
+			return p.period, nil
+		}
+	}
+	return 0, fmt.Errorf("want one of %s", sinceChoices())
 }
 
 // reportOutput is what `lucius report --format json` prints: the CLI's output
 // contract, separate from the domain's types.
 type reportOutput struct {
 	Models []modelOutput `json:"models"`
+	Period periodOutput  `json:"period"`
+}
+
+// periodOutput is the span of time the report covers, in RFC 3339; an open
+// end is null.
+type periodOutput struct {
+	From *time.Time `json:"from"`
+	To   *time.Time `json:"to"`
 }
 
 type modelOutput struct {
@@ -40,7 +85,10 @@ type modelOutput struct {
 }
 
 func newReportOutput(r usage.Report) reportOutput {
-	out := reportOutput{Models: []modelOutput{}} // [] rather than null when empty
+	out := reportOutput{
+		Models: []modelOutput{}, // [] rather than null when empty
+		Period: periodOutput{From: r.Period.From, To: r.Period.To},
+	}
 	for _, m := range r.Models {
 		out.Models = append(out.Models, modelOutput{
 			Model:        m.Model,
@@ -74,7 +122,7 @@ func dollars(n usage.NanoUSD) string {
 const HelpText = `Usage: lucius <command>
 
 Commands:
-  report    print the usage report (--local <sessions dir> [--format json])
+  report    print the usage report (--local <sessions dir> [--format json] [--since <period>])
   version   print the version
   help      show this help
 `
@@ -105,6 +153,11 @@ func (a *App) handleReportCommand(args []string) error {
 
 	local := flags.String("local", "", "sessions directory to report on")
 	format := flags.String("format", "json", "output format: json")
+	var ago time.Duration
+	flags.Func("since", "report only the last period: "+sinceChoices(), func(value string) (err error) {
+		ago, err = parseSince(value)
+		return err
+	})
 
 	if err := flags.Parse(args[1:]); err != nil {
 		return fmt.Errorf("report: %w", err)
@@ -121,8 +174,22 @@ func (a *App) handleReportCommand(args []string) error {
 		return fmt.Errorf("report: unexpected arguments %q", flags.Args())
 	}
 
+	var period usage.Period
+	if ago > 0 {
+		// Whole seconds, so the period the report applies is the one it
+		// prints. Rounded up, not down: to is excluded, so rounding down would
+		// drop requests that finished earlier in the current second.
+		now := a.Now().UTC()
+		to := now.Truncate(time.Second)
+		if to.Before(now) {
+			to = to.Add(time.Second)
+		}
+		from := to.Add(-ago)
+		period = usage.Period{From: &from, To: &to}
+	}
+
 	sessions := os.DirFS(*local)
-	output, err := a.BuildReport(sessions)
+	output, err := a.BuildReport(sessions, period)
 	if err != nil {
 		return err
 	}

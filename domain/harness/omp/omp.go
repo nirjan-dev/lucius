@@ -9,13 +9,14 @@ import (
 	"io/fs"
 	"math"
 	"path"
+	"time"
 
 	"github.com/nirjan-dev/lucius/domain/usage"
 )
 
 // Report reads every omp session file under sessions and totals their
 // requests per model.
-func Report(sessions fs.FS) (usage.Report, error) {
+func Report(sessions fs.FS, period usage.Period) (usage.Report, error) {
 	sessionFiles, err := findSessionFiles(sessions)
 	if err != nil {
 		return usage.Report{}, err
@@ -23,19 +24,19 @@ func Report(sessions fs.FS) (usage.Report, error) {
 
 	var requests []usage.Request
 	for _, file := range sessionFiles {
-		fileRequests, err := requestsFromFile(sessions, file)
+		fileRequests, err := requestsFromFile(sessions, file, period)
 		if err != nil {
 			return usage.Report{}, err
 		}
 		requests = append(requests, fileRequests...)
 	}
 
-	return usage.Report{Models: usage.Totals(requests)}, nil
+	return usage.Report{Models: usage.Totals(requests), Period: period}, nil
 }
 
 // requestsFromFile returns the requests in one session file: assistant
 // messages and helper calls that come after the session header.
-func requestsFromFile(sessions fs.FS, file string) (requests []usage.Request, err error) {
+func requestsFromFile(sessions fs.FS, file string, period usage.Period) (requests []usage.Request, err error) {
 	openedFile, err := sessions.Open(file)
 	if err != nil {
 		return nil, err
@@ -57,22 +58,39 @@ func requestsFromFile(sessions fs.FS, file string) (requests []usage.Request, er
 		if err := json.Unmarshal(readLine, &line); err != nil {
 			continue
 		}
+		if line.Timestamp.IsZero() {
+			continue
+		}
 
 		switch line.Type {
 		case "session":
 			seenHeader = true
 		case "message":
-			if seenHeader && line.Message.Role == "assistant" {
+			if seenHeader && line.Message.Role == "assistant" && isWithinPeriod(line.Timestamp, period) {
 				requests = append(requests, toRequest(line.Message.Provider, line.Message.Model, line.Message.Usage))
 			}
 		case "model_usage":
-			if seenHeader {
+			if seenHeader && isWithinPeriod(line.Timestamp, period) {
 				requests = append(requests, toRequest(line.Provider, line.Model, line.Usage))
 			}
 		}
 	}
 
 	return requests, nil
+}
+
+// isWithinPeriod reports whether timestamp falls in period: at or after From,
+// and before To. A nil end is open.
+func isWithinPeriod(timestamp time.Time, period usage.Period) bool {
+	if period.From != nil && timestamp.Before(*period.From) {
+		return false
+	}
+
+	if period.To != nil && !timestamp.Before(*period.To) {
+		return false
+	}
+
+	return true
 }
 
 // toRequest builds a Request from the fields assistant messages and helper
@@ -114,8 +132,9 @@ func findSessionFiles(dir fs.FS) ([]string, error) {
 // Lucius reads. It has no field that can hold text, so prompts, replies and
 // tool output are never decoded.
 type sessionLine struct {
-	Type    string
-	Message struct { // assistant messages
+	Timestamp time.Time
+	Type      string
+	Message   struct { // assistant messages
 		Role     string
 		Model    string
 		Provider string

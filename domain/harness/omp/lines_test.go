@@ -10,23 +10,46 @@ import "strings"
 const (
 	header1 = `{"type":"session","version":3,"id":"s1","timestamp":"2026-11-02T10:00:00.000Z","cwd":"/srv/dev/shop"}`
 	header2 = `{"type":"session","version":3,"id":"s2","timestamp":"2026-11-03T09:00:00.000Z","cwd":"/srv/dev/blog"}`
+
+	// header2 with its timestamp missing, or not a time.
+	header2NoTimestamp  = `{"type":"session","version":3,"id":"s2","cwd":"/srv/dev/blog"}`
+	header2BadTimestamp = `{"type":"session","version":3,"id":"s2","timestamp":"yesterday","cwd":"/srv/dev/blog"}`
 )
 
-// Requests: assistant messages.
+// Requests: assistant messages. Each entry's timestamp is when omp recorded
+// the finished request, on 2 November 2026 after header1's 10:00:00.
 const (
-	// acme/large-1: input 1000, output 200, cacheRead 3000, cacheWrite 400; cost $0.014.
-	assistantLarge1 = `{"type":"message","id":"e4","parentId":"e3","message":{"role":"assistant","provider":"acme","model":"large-1","usage":{"input":1000,"output":200,"cacheRead":3000,"cacheWrite":400,"cost":{"total":0.014}}}}`
-	// acme/large-1 again: input 500, output 100, cacheRead 4000, cacheWrite 50; cost $0.0073125.
-	assistantLarge2 = `{"type":"message","id":"e6","parentId":"e5","message":{"role":"assistant","provider":"acme","model":"large-1","usage":{"input":500,"output":100,"cacheRead":4000,"cacheWrite":50,"cost":{"total":0.0073125}}}}`
-	// acme/medium-1: input 700, output 150, cacheRead 2000, cacheWrite 300; cost $0.00405.
-	assistantMedium1 = `{"type":"message","id":"e8","parentId":"e7","message":{"role":"assistant","provider":"acme","model":"medium-1","usage":{"input":700,"output":150,"cacheRead":2000,"cacheWrite":300,"cost":{"total":0.00405}}}}`
+	// acme/large-1 at 10:00:30: input 1000, output 200, cacheRead 3000, cacheWrite 400; cost $0.014.
+	assistantLarge1 = `{"type":"message","id":"e4","parentId":"e3","timestamp":"2026-11-02T10:00:30.000Z","message":{"role":"assistant","provider":"acme","model":"large-1","usage":{"input":1000,"output":200,"cacheRead":3000,"cacheWrite":400,"cost":{"total":0.014}}}}`
+	// acme/large-1 again at 10:01:20: input 500, output 100, cacheRead 4000, cacheWrite 50; cost $0.0073125.
+	assistantLarge2 = `{"type":"message","id":"e6","parentId":"e5","timestamp":"2026-11-02T10:01:20.000Z","message":{"role":"assistant","provider":"acme","model":"large-1","usage":{"input":500,"output":100,"cacheRead":4000,"cacheWrite":50,"cost":{"total":0.0073125}}}}`
+	// acme/medium-1 at 10:02:05: input 700, output 150, cacheRead 2000, cacheWrite 300; cost $0.00405.
+	assistantMedium1 = `{"type":"message","id":"e8","parentId":"e7","timestamp":"2026-11-02T10:02:05.000Z","message":{"role":"assistant","provider":"acme","model":"medium-1","usage":{"input":700,"output":150,"cacheRead":2000,"cacheWrite":300,"cost":{"total":0.00405}}}}`
 )
 
 // Helper calls: model_usage entries. Unlike assistant messages, provider,
 // model and usage sit at the top level of the line, not under "message".
 const (
-	// acme/small-1, purpose title: input 600, output 20, no cache; cost $0.0007.
-	helperSmall1 = `{"type":"model_usage","id":"e9","parentId":"e8","purpose":"title","provider":"acme","model":"small-1","usage":{"input":600,"output":20,"cacheRead":0,"cacheWrite":0,"cost":{"total":0.0007}},"completion":{"reply":"<title>Add price filter</title>"}}`
+	// acme/small-1 at 10:02:10, purpose title: input 600, output 20, no cache; cost $0.0007.
+	helperSmall1 = `{"type":"model_usage","id":"e9","parentId":"e8","timestamp":"2026-11-02T10:02:10.000Z","purpose":"title","provider":"acme","model":"small-1","usage":{"input":600,"output":20,"cacheRead":0,"cacheWrite":0,"cost":{"total":0.0007}},"completion":{"reply":"<title>Add price filter</title>"}}`
+)
+
+// Requests whose entry timestamp and message timestamp (epoch milliseconds)
+// fall on different sides of 10:01:00, so a test shows which one is the
+// request's time. In real sessions the message's time is when the reply
+// started, so it is never later than the entry's.
+const (
+	// assistantLarge2's usage; entry at 10:01:20, message at 10:00:00.
+	assistantEntryAfterMessage = `{"type":"message","id":"p1","parentId":"e3","timestamp":"2026-11-02T10:01:20.000Z","message":{"role":"assistant","provider":"acme","model":"large-1","timestamp":1793613600000,"usage":{"input":500,"output":100,"cacheRead":4000,"cacheWrite":50,"cost":{"total":0.0073125}}}}`
+	// assistantLarge1's usage; entry at 10:00:30, message at 10:01:30.
+	assistantEntryBeforeMessage = `{"type":"message","id":"p2","parentId":"p1","timestamp":"2026-11-02T10:00:30.000Z","message":{"role":"assistant","provider":"acme","model":"large-1","timestamp":1793613690000,"usage":{"input":1000,"output":200,"cacheRead":3000,"cacheWrite":400,"cost":{"total":0.014}}}}`
+)
+
+// Requests without a usable time: assistantMedium1's usage with the entry
+// timestamp missing, or not a time.
+const (
+	assistantNoTimestamp  = `{"type":"message","id":"q1","parentId":"e3","message":{"role":"assistant","provider":"acme","model":"medium-1","usage":{"input":700,"output":150,"cacheRead":2000,"cacheWrite":300,"cost":{"total":0.00405}}}}`
+	assistantBadTimestamp = `{"type":"message","id":"q2","parentId":"q1","timestamp":"yesterday","message":{"role":"assistant","provider":"acme","model":"medium-1","usage":{"input":700,"output":150,"cacheRead":2000,"cacheWrite":300,"cost":{"total":0.00405}}}}`
 )
 
 // Lines that are not Requests and should be skipped.

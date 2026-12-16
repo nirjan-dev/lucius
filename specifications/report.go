@@ -1,56 +1,37 @@
 package specifications
 
 import (
-	"embed"
 	"io/fs"
 	"testing"
+	"time"
 
 	"github.com/alecthomas/assert/v2"
 	"github.com/nirjan-dev/lucius/domain/usage"
 )
 
-//go:embed testdata
-var testdata embed.FS
-
 type Lucius interface {
+	// Ship delivers sessions as if they had just been recorded: the newest
+	// request in them finished at the moment they are shipped.
 	Ship(sessions fs.FS) error
 	Report() (usage.Report, error)
+	ReportForTheLast(period time.Duration) (usage.Report, error)
 }
 
 func ReportSpecification(t *testing.T, lucius Lucius) {
-	t.Helper()
-
-	sessions, err := fs.Sub(testdata, "testdata/omp/happy-path/sessions")
+	// The happy path has two projects: shop, which finished about a day
+	// before blog, and blog, which holds the newest request.
+	err := lucius.Ship(happyPathSessions(t))
 	assert.NoError(t, err)
 
-	err = lucius.Ship(sessions)
+	// With no period, the report counts every request.
+	report, err := lucius.Report()
 	assert.NoError(t, err)
+	assert.Equal(t, everyRequest, report.Models)
+	assertPeriodHasNoStartOrEnd(t, report.Period)
 
-	got, err := lucius.Report()
+	// For the last hour, the report counts only the blog session's requests.
+	report, err = lucius.ReportForTheLast(time.Hour)
 	assert.NoError(t, err)
-
-	// Ordered by cost, then total tokens, then model name.
-	want := usage.Report{
-		Models: []usage.ModelTotals{
-			{
-				Model: "acme/large-1", Requests: 4,
-				Input: 5300, Output: 1350, CacheRead: 13800, CacheWrite: 5200, TotalTokens: 25650,
-				Cost:         99_650_000, // $0.09965
-				CacheHitRate: 5679,       // 13800 / 24300 = 56.790…%
-			},
-			{
-				Model: "acme/medium-1", Requests: 3,
-				Input: 3300, Output: 950, CacheRead: 5500, CacheWrite: 13800, TotalTokens: 23550,
-				Cost:         51_700_000, // $0.0517
-				CacheHitRate: 2434,       // 5500 / 22600 = 24.336…%, rounded up
-			},
-			{
-				Model: "acme/small-1", Requests: 3,
-				Input: 4100, Output: 140, CacheRead: 0, CacheWrite: 0, TotalTokens: 4240,
-				Cost:         4_800_000, // $0.0048
-				CacheHitRate: 0,
-			},
-		},
-	}
-	assert.Equal(t, want, got)
+	assert.Equal(t, blogRequestsOnly, report.Models)
+	assertPeriodStartsAgoAndEndsNow(t, time.Hour, report.Period)
 }

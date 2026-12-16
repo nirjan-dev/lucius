@@ -129,6 +129,16 @@ func TestReport(t *testing.T) {
 			want:     onlyLarge1,
 		},
 		{
+			name:     "a session whose header has no timestamp adds nothing",
+			sessions: fstest.MapFS{mainSessionPath: file(header1, assistantLarge1), secondSessionPath: file(header2NoTimestamp, assistantMedium1)},
+			want:     onlyLarge1,
+		},
+		{
+			name:     "a session whose header timestamp is not a time adds nothing",
+			sessions: fstest.MapFS{mainSessionPath: file(header1, assistantLarge1), secondSessionPath: file(header2BadTimestamp, assistantMedium1)},
+			want:     onlyLarge1,
+		},
+		{
 			name:     "a read error is returned if a file can't be read",
 			sessions: failingFS{MapFS: fstest.MapFS{mainSessionPath: file(header1, assistantLarge1, assistantLarge2)}, path: mainSessionPath, after: int64(len(header1 + "\n" + assistantLarge1 + "\n"))},
 			wantErr:  errDiskRead,
@@ -146,7 +156,7 @@ func TestReport(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := omp.Report(tc.sessions)
+			got, err := omp.Report(tc.sessions, usage.Period{})
 			if tc.wantErr != nil {
 				assert.IsError(t, err, tc.wantErr)
 				return
