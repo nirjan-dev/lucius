@@ -14,8 +14,9 @@ import (
 	"github.com/nirjan-dev/lucius/domain/usage"
 )
 
-// emptyModelsCLIOutput is what report prints when the built report has no models.
-const emptyModelsCLIOutput = `{"models":[]}` + "\n"
+// emptyModelsCLIOutput is what report prints when the built report has no
+// models and covers all time.
+const emptyModelsCLIOutput = `{"models":[],"period":{"from":null,"to":null}}` + "\n"
 
 func TestReport(t *testing.T) {
 	dir := t.TempDir()
@@ -58,12 +59,25 @@ func TestReport(t *testing.T) {
 }
 
 func TestReportSince(t *testing.T) {
-	now := time.Date(2026, 12, 15, 10, 30, 0, 0, time.UTC)
+	// The clock reads a fraction of a second past 10:30; periods end at
+	// 10:30:01, because the CLI rounds up to a whole second.
+	now := time.Date(2026, 12, 15, 10, 30, 0, 750_000_000, time.UTC)
 	clock := func() time.Time { return now }
 	lastPeriod := func(ago time.Duration) usage.Period {
-		from, to := now.Add(-ago), now
+		to := time.Date(2026, 12, 15, 10, 30, 1, 0, time.UTC)
+		from := to.Add(-ago)
 		return usage.Period{From: &from, To: &to}
 	}
+
+	t.Run("a clock on a whole second is not rounded", func(t *testing.T) {
+		onTheSecond := time.Date(2026, 12, 15, 10, 30, 0, 0, time.UTC)
+		stub := &StubReportBuilder{}
+		app := cli.App{Out: &bytes.Buffer{}, BuildReport: stub.BuildReport, Now: func() time.Time { return onTheSecond }}
+
+		assert.NoError(t, app.Run([]string{"report", "--local", t.TempDir(), "--since", "1h"}))
+		from := onTheSecond.Add(-time.Hour)
+		assert.Equal(t, usage.Period{From: &from, To: &onTheSecond}, stub.Period)
+	})
 
 	t.Run("builds the report for the period a listed value names", func(t *testing.T) {
 		cases := []struct {
@@ -137,8 +151,21 @@ func TestReportPrintsTheBuiltReport(t *testing.T) {
 	assert.NoError(t, err)
 
 	assert.Equal(t,
-		`{"models":[{"model":"acme/large-1","requests":1,"input_tokens":1000,"output_tokens":0,"cache_read_tokens":0,"cache_write_tokens":0,"total_tokens":1000,"cost_usd":0.09965,"cache_hit_rate_bps":5679}]}`+"\n",
+		`{"models":[{"model":"acme/large-1","requests":1,"input_tokens":1000,"output_tokens":0,"cache_read_tokens":0,"cache_write_tokens":0,"total_tokens":1000,"cost_usd":0.09965,"cache_hit_rate_bps":5679}],"period":{"from":null,"to":null}}`+"\n",
 		out.String())
+}
+
+func TestReportPrintsThePeriodTheReportCovers(t *testing.T) {
+	from := time.Date(2026, 12, 15, 9, 30, 0, 0, time.UTC)
+	to := time.Date(2026, 12, 15, 10, 30, 0, 250_000_000, time.UTC)
+	stub := &StubReportBuilder{Report: usage.Report{Period: usage.Period{From: &from, To: &to}}}
+
+	var out bytes.Buffer
+	app := cli.App{Out: &out, BuildReport: stub.BuildReport}
+
+	assert.NoError(t, app.Run([]string{"report", "--local", t.TempDir()}))
+	// RFC 3339 in UTC, with fractions of a second only when there are any.
+	assert.Contains(t, out.String(), `"period":{"from":"2026-12-15T09:30:00Z","to":"2026-12-15T10:30:00.25Z"}`)
 }
 
 func TestReportReturnsBuildErrors(t *testing.T) {

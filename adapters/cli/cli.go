@@ -62,6 +62,14 @@ func parseSince(value string) (time.Duration, error) {
 // contract, separate from the domain's types.
 type reportOutput struct {
 	Models []modelOutput `json:"models"`
+	Period periodOutput  `json:"period"`
+}
+
+// periodOutput is the span of time the report covers, in RFC 3339; an open
+// end is null.
+type periodOutput struct {
+	From *time.Time `json:"from"`
+	To   *time.Time `json:"to"`
 }
 
 type modelOutput struct {
@@ -77,7 +85,10 @@ type modelOutput struct {
 }
 
 func newReportOutput(r usage.Report) reportOutput {
-	out := reportOutput{Models: []modelOutput{}} // [] rather than null when empty
+	out := reportOutput{
+		Models: []modelOutput{}, // [] rather than null when empty
+		Period: periodOutput{From: r.Period.From, To: r.Period.To},
+	}
 	for _, m := range r.Models {
 		out.Models = append(out.Models, modelOutput{
 			Model:        m.Model,
@@ -165,7 +176,14 @@ func (a *App) handleReportCommand(args []string) error {
 
 	var period usage.Period
 	if ago > 0 {
-		to := a.Now().UTC()
+		// Whole seconds, so the period the report applies is the one it
+		// prints. Rounded up, not down: to is excluded, so rounding down would
+		// drop requests that finished earlier in the current second.
+		now := a.Now().UTC()
+		to := now.Truncate(time.Second)
+		if to.Before(now) {
+			to = to.Add(time.Second)
+		}
 		from := to.Add(-ago)
 		period = usage.Period{From: &from, To: &to}
 	}

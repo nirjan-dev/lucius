@@ -43,10 +43,10 @@ func requestLineGen() *rapid.Generator[genRequest] {
 		var line string
 		if rapid.Bool().Draw(t, "helper call") {
 			purpose := rapid.SampledFrom(genPurposes).Draw(t, "purpose")
-			line = fmt.Sprintf(`{"type":"model_usage","id":"g1","purpose":%q,"provider":"acme","model":%q,"usage":%s,"completion":{"reply":"A generated reply."}}`,
+			line = fmt.Sprintf(`{"type":"model_usage","id":"g1","timestamp":"2026-11-02T10:00:30.000Z","purpose":%q,"provider":"acme","model":%q,"usage":%s,"completion":{"reply":"A generated reply."}}`,
 				purpose, model, usageJSON)
 		} else {
-			line = fmt.Sprintf(`{"type":"message","id":"g1","message":{"role":"assistant","content":[{"type":"text","text":"A generated reply."}],"provider":"acme","model":%q,"usage":%s}}`,
+			line = fmt.Sprintf(`{"type":"message","id":"g1","timestamp":"2026-11-02T10:00:30.000Z","message":{"role":"assistant","content":[{"type":"text","text":"A generated reply."}],"provider":"acme","model":%q,"usage":%s}}`,
 				model, usageJSON)
 		}
 
