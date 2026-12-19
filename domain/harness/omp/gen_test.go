@@ -25,7 +25,7 @@ var (
 	genPurposes = []string{"title", "recap", "composer-prediction", "web-search"}
 )
 
-// requestLineGen generates an assistant message or a helper call (model_usage),
+// requestLineGen generates an assistant message or a harness call (model_usage),
 // with token counts up to 10,000 and a cost of up to $0.1 at nano-dollar
 // precision, written the way omp writes it: a decimal number of dollars.
 func requestLineGen() *rapid.Generator[genRequest] {
@@ -41,7 +41,7 @@ func requestLineGen() *rapid.Generator[genRequest] {
 			in, out, cacheRead, cacheWrite, cost/1_000_000_000, cost%1_000_000_000)
 
 		var line string
-		if rapid.Bool().Draw(t, "helper call") {
+		if rapid.Bool().Draw(t, "harness call") {
 			purpose := rapid.SampledFrom(genPurposes).Draw(t, "purpose")
 			line = fmt.Sprintf(`{"type":"model_usage","id":"g1","timestamp":"2026-11-02T10:00:30.000Z","purpose":%q,"provider":"acme","model":%q,"usage":%s,"completion":{"reply":"A generated reply."}}`,
 				purpose, model, usageJSON)

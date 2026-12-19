@@ -35,7 +35,7 @@ func Report(sessions fs.FS, period usage.Period) (usage.Report, error) {
 }
 
 // requestsFromFile returns the requests in one session file: assistant
-// messages and helper calls that come after the session header.
+// messages and harness calls that come after the session header.
 func requestsFromFile(sessions fs.FS, file string, period usage.Period) (requests []usage.Request, err error) {
 	openedFile, err := sessions.Open(file)
 	if err != nil {
@@ -93,7 +93,7 @@ func isWithinPeriod(timestamp time.Time, period usage.Period) bool {
 	return true
 }
 
-// toRequest builds a Request from the fields assistant messages and helper
+// toRequest builds a Request from the fields assistant messages and harness
 // calls share; they only differ in where those fields sit in the line.
 func toRequest(provider, model string, u sessionLineUsage) usage.Request {
 	return usage.Request{
@@ -140,7 +140,7 @@ type sessionLine struct {
 		Provider string
 		Usage    sessionLineUsage
 	}
-	Provider string // helper calls (model_usage)
+	Provider string // harness calls (model_usage)
 	Model    string
 	Usage    sessionLineUsage
 }

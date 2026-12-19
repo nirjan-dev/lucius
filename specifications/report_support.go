@@ -20,7 +20,7 @@ var testdata embed.FS
 
 var everyRequest = []usage.ModelTotals{
 	{
-		Model: "acme/large-1", Requests: 4,
+		Model: "acme/large-1", Requests: 5, // one aborted, with no usage
 		Input: 5300, Output: 1350, CacheRead: 13800, CacheWrite: 5200, TotalTokens: 25650,
 		Cost:         99_650_000, // $0.09965
 		CacheHitRate: 5679,       // 13800 / 24300 = 56.790…%
@@ -39,7 +39,7 @@ var everyRequest = []usage.ModelTotals{
 	},
 }
 
-// The blog session's main request and its title helper call; medium-1 was
+// The blog session's main request and its title harness call; medium-1 was
 // only used in shop, so it has no row.
 var blogRequestsOnly = []usage.ModelTotals{
 	{
@@ -54,6 +54,35 @@ var blogRequestsOnly = []usage.ModelTotals{
 		Cost:         600_000, // $0.0006
 		CacheHitRate: 0,
 	},
+}
+
+// The context section puts every prompt token into one of five categories,
+// which add up to the prompt tokens in the models section. Shares use largest
+// remainder: each share is rounded down, then the leftover basis points go to
+// the categories with the largest remainders, so the five add up to 10000.
+
+// Seven requests have a composition: four in shop's main session, two in its
+// Explore subagent and one in blog. None is overestimated.
+var everyRequestContext = usage.ContextTotals{
+	ToolDefinitions: usage.ContextPart{Tokens: 16000, Share: 3137, Requests: 7}, // 16000 / 51000 = 31.372…%
+	Instructions:    usage.ContextPart{Tokens: 14500, Share: 2843, Requests: 7}, // 28.431…%
+	Messages:        usage.ContextPart{Tokens: 16400, Share: 3216, Requests: 7}, // 32.156…%, plus a leftover basis point
+	// shop's title (600) and recap (3000), and blog's title (500)
+	HarnessCalls: usage.ContextPart{Tokens: 4100, Share: 804, Requests: 3}, // 8.039…%, plus a leftover basis point
+	// shop's aborted large-1 request, which had no usage
+	Unknown:      usage.ContextPart{Tokens: 0, Share: 0, Requests: 1},
+	PromptTokens: 51000,
+	// in the Explore subagent, as omp recorded it
+	Compactions: usage.CompactionTotals{Count: 1, TokensBefore: 7400, TokensAfter: 6550},
+}
+
+// The blog session's request and its title harness call.
+var blogRequestsOnlyContext = usage.ContextTotals{
+	ToolDefinitions: usage.ContextPart{Tokens: 2000, Share: 3077, Requests: 1}, // 2000 / 6500 = 30.769…%, plus a leftover basis point
+	Instructions:    usage.ContextPart{Tokens: 1500, Share: 2308, Requests: 1}, // 23.076…%, plus a leftover basis point
+	Messages:        usage.ContextPart{Tokens: 2500, Share: 3846, Requests: 1}, // 38.461…%
+	HarnessCalls:    usage.ContextPart{Tokens: 500, Share: 769, Requests: 1},   // 7.692…%
+	PromptTokens:    6500,
 }
 
 func happyPathSessions(t *testing.T) fs.FS {

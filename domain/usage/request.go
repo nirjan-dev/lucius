@@ -8,4 +8,30 @@ type Request struct {
 	CacheRead  int64
 	CacheWrite int64
 	Cost       NanoUSD // API-equivalent, as the harness priced it
+	// Composition is nil when the harness recorded none for this request.
+	Composition *Composition
+	// Purpose is what a harness call was for, such as "title"; empty for the
+	// session's own requests.
+	Purpose string
+}
+
+// PromptTokens is everything the request sent the model: input + cache read +
+// cache write, as the provider counted them.
+func (r Request) PromptTokens() int64 {
+	return r.Input + r.CacheRead + r.CacheWrite
+}
+
+// Composition is how a Request's prompt divides, as the harness estimated it.
+// Messages is not stored: it is what remains of the prompt (input + cache
+// read + cache write) after these two parts.
+type Composition struct {
+	ToolDefinitions int64
+	Instructions    int64
+}
+
+// Compaction is the point where the harness shrank a session's context, with
+// tokens before and after as the harness recorded them.
+type Compaction struct {
+	TokensBefore int64
+	TokensAfter  int64
 }

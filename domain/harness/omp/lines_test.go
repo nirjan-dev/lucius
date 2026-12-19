@@ -27,11 +27,11 @@ const (
 	assistantMedium1 = `{"type":"message","id":"e8","parentId":"e7","timestamp":"2026-11-02T10:02:05.000Z","message":{"role":"assistant","provider":"acme","model":"medium-1","usage":{"input":700,"output":150,"cacheRead":2000,"cacheWrite":300,"cost":{"total":0.00405}}}}`
 )
 
-// Helper calls: model_usage entries. Unlike assistant messages, provider,
+// Harness calls: model_usage entries. Unlike assistant messages, provider,
 // model and usage sit at the top level of the line, not under "message".
 const (
 	// acme/small-1 at 10:02:10, purpose title: input 600, output 20, no cache; cost $0.0007.
-	helperSmall1 = `{"type":"model_usage","id":"e9","parentId":"e8","timestamp":"2026-11-02T10:02:10.000Z","purpose":"title","provider":"acme","model":"small-1","usage":{"input":600,"output":20,"cacheRead":0,"cacheWrite":0,"cost":{"total":0.0007}},"completion":{"reply":"<title>Add price filter</title>"}}`
+	harnessCallSmall1 = `{"type":"model_usage","id":"e9","parentId":"e8","timestamp":"2026-11-02T10:02:10.000Z","purpose":"title","provider":"acme","model":"small-1","usage":{"input":600,"output":20,"cacheRead":0,"cacheWrite":0,"cost":{"total":0.0007}},"completion":{"reply":"<title>Add price filter</title>"}}`
 )
 
 // Requests whose entry timestamp and message timestamp (epoch milliseconds)

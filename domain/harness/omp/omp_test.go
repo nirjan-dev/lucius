@@ -144,13 +144,13 @@ func TestReport(t *testing.T) {
 			wantErr:  errDiskRead,
 		},
 		{
-			name:     "a helper call counts under its own model",
-			sessions: fstest.MapFS{mainSessionPath: file(header1, assistantLarge1, helperSmall1)},
-			want:     onlyLarge1AndThenHelperSmall1,
+			name:     "a harness call counts under its own model",
+			sessions: fstest.MapFS{mainSessionPath: file(header1, assistantLarge1, harnessCallSmall1)},
+			want:     onlyLarge1AndThenHarnessCallSmall1,
 		},
 		{
-			name:     "a helper call before the session header is skipped",
-			sessions: fstest.MapFS{mainSessionPath: file(helperSmall1, header1, assistantLarge1)},
+			name:     "a harness call before the session header is skipped",
+			sessions: fstest.MapFS{mainSessionPath: file(harnessCallSmall1, header1, assistantLarge1)},
 			want:     onlyLarge1,
 		},
 	}
@@ -186,7 +186,7 @@ var onlyLarge1 = usage.Report{Models: []usage.ModelTotals{
 	{Model: "acme/large-1", Requests: 1, Input: 1000, Output: 200, CacheRead: 3000, CacheWrite: 400, TotalTokens: 4600, Cost: 14_000_000, CacheHitRate: 6818},
 }}
 
-var onlyLarge1AndThenHelperSmall1 = usage.Report{Models: append([]usage.ModelTotals{}, onlyLarge1.Models[0], usage.ModelTotals{
+var onlyLarge1AndThenHarnessCallSmall1 = usage.Report{Models: append([]usage.ModelTotals{}, onlyLarge1.Models[0], usage.ModelTotals{
 	Model:        "acme/small-1",
 	Requests:     1,
 	Input:        600,

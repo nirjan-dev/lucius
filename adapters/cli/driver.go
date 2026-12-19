@@ -42,6 +42,29 @@ type reportJSON struct {
 		From *time.Time `json:"from"`
 		To   *time.Time `json:"to"`
 	} `json:"period"`
+	Context struct {
+		ToolDefinitions contextPartJSON `json:"tool_definitions"`
+		Instructions    contextPartJSON `json:"instructions"`
+		Messages        contextPartJSON `json:"messages"`
+		HarnessCalls    contextPartJSON `json:"harness_calls"`
+		Unknown         contextPartJSON `json:"unknown"`
+		PromptTokens    int64           `json:"prompt_tokens"`
+		Compactions     struct {
+			Count        int   `json:"count"`
+			TokensBefore int64 `json:"tokens_before"`
+			TokensAfter  int64 `json:"tokens_after"`
+		} `json:"compactions"`
+	} `json:"context"`
+}
+
+type contextPartJSON struct {
+	Tokens   int64 `json:"tokens"`
+	Share    int64 `json:"share_bps"`
+	Requests int   `json:"requests"`
+}
+
+func (p contextPartJSON) part() usage.ContextPart {
+	return usage.ContextPart{Tokens: p.Tokens, Share: usage.BasisPoints(p.Share), Requests: p.Requests}
 }
 
 func (d Driver) Report() (usage.Report, error) {
@@ -103,6 +126,19 @@ func (d Driver) report(flags ...string) (usage.Report, error) {
 			Cost:         cost,
 			CacheHitRate: usage.BasisPoints(m.CacheHitRate),
 		})
+	}
+	report.Context = usage.ContextTotals{
+		ToolDefinitions: out.Context.ToolDefinitions.part(),
+		Instructions:    out.Context.Instructions.part(),
+		Messages:        out.Context.Messages.part(),
+		HarnessCalls:    out.Context.HarnessCalls.part(),
+		Unknown:         out.Context.Unknown.part(),
+		PromptTokens:    out.Context.PromptTokens,
+		Compactions: usage.CompactionTotals{
+			Count:        out.Context.Compactions.Count,
+			TokensBefore: out.Context.Compactions.TokensBefore,
+			TokensAfter:  out.Context.Compactions.TokensAfter,
+		},
 	}
 	return report, nil
 }

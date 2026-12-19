@@ -61,8 +61,33 @@ func parseSince(value string) (time.Duration, error) {
 // reportOutput is what `lucius report --format json` prints: the CLI's output
 // contract, separate from the domain's types.
 type reportOutput struct {
-	Models []modelOutput `json:"models"`
-	Period periodOutput  `json:"period"`
+	Models  []modelOutput `json:"models"`
+	Period  periodOutput  `json:"period"`
+	Context contextOutput `json:"context"`
+}
+
+// contextOutput is the context section: five categories of prompt tokens that
+// add up to prompt_tokens, and the compactions.
+type contextOutput struct {
+	ToolDefinitions contextPartOutput `json:"tool_definitions"`
+	Instructions    contextPartOutput `json:"instructions"`
+	Messages        contextPartOutput `json:"messages"`
+	HarnessCalls    contextPartOutput `json:"harness_calls"`
+	Unknown         contextPartOutput `json:"unknown"`
+	PromptTokens    int64             `json:"prompt_tokens"`
+	Compactions     compactionsOutput `json:"compactions"`
+}
+
+type contextPartOutput struct {
+	Tokens   int64 `json:"tokens"`
+	Share    int64 `json:"share_bps"`
+	Requests int   `json:"requests"`
+}
+
+type compactionsOutput struct {
+	Count        int   `json:"count"`
+	TokensBefore int64 `json:"tokens_before"`
+	TokensAfter  int64 `json:"tokens_after"`
 }
 
 // periodOutput is the span of time the report covers, in RFC 3339; an open
@@ -86,8 +111,9 @@ type modelOutput struct {
 
 func newReportOutput(r usage.Report) reportOutput {
 	out := reportOutput{
-		Models: []modelOutput{}, // [] rather than null when empty
-		Period: periodOutput{From: r.Period.From, To: r.Period.To},
+		Models:  []modelOutput{}, // [] rather than null when empty
+		Period:  periodOutput{From: r.Period.From, To: r.Period.To},
+		Context: newContextOutput(r.Context),
 	}
 	for _, m := range r.Models {
 		out.Models = append(out.Models, modelOutput{
@@ -103,6 +129,26 @@ func newReportOutput(r usage.Report) reportOutput {
 		})
 	}
 	return out
+}
+
+func newContextOutput(c usage.ContextTotals) contextOutput {
+	return contextOutput{
+		ToolDefinitions: newContextPartOutput(c.ToolDefinitions),
+		Instructions:    newContextPartOutput(c.Instructions),
+		Messages:        newContextPartOutput(c.Messages),
+		HarnessCalls:    newContextPartOutput(c.HarnessCalls),
+		Unknown:         newContextPartOutput(c.Unknown),
+		PromptTokens:    c.PromptTokens,
+		Compactions: compactionsOutput{
+			Count:        c.Compactions.Count,
+			TokensBefore: c.Compactions.TokensBefore,
+			TokensAfter:  c.Compactions.TokensAfter,
+		},
+	}
+}
+
+func newContextPartOutput(p usage.ContextPart) contextPartOutput {
+	return contextPartOutput{Tokens: p.Tokens, Share: int64(p.Share), Requests: p.Requests}
 }
 
 // dollars writes an amount exactly, without float64: 99650000 nano-dollars is

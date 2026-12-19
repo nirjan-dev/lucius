@@ -14,9 +14,12 @@ import (
 	"github.com/nirjan-dev/lucius/domain/usage"
 )
 
+// emptyContextJSON is the context section of a report with no requests.
+const emptyContextJSON = `"context":{"tool_definitions":{"tokens":0,"share_bps":0,"requests":0},"instructions":{"tokens":0,"share_bps":0,"requests":0},"messages":{"tokens":0,"share_bps":0,"requests":0},"harness_calls":{"tokens":0,"share_bps":0,"requests":0},"unknown":{"tokens":0,"share_bps":0,"requests":0},"prompt_tokens":0,"compactions":{"count":0,"tokens_before":0,"tokens_after":0}}`
+
 // emptyModelsCLIOutput is what report prints when the built report has no
 // models and covers all time.
-const emptyModelsCLIOutput = `{"models":[],"period":{"from":null,"to":null}}` + "\n"
+const emptyModelsCLIOutput = `{"models":[],"period":{"from":null,"to":null},` + emptyContextJSON + "}\n"
 
 func TestReport(t *testing.T) {
 	dir := t.TempDir()
@@ -151,7 +154,7 @@ func TestReportPrintsTheBuiltReport(t *testing.T) {
 	assert.NoError(t, err)
 
 	assert.Equal(t,
-		`{"models":[{"model":"acme/large-1","requests":1,"input_tokens":1000,"output_tokens":0,"cache_read_tokens":0,"cache_write_tokens":0,"total_tokens":1000,"cost_usd":0.09965,"cache_hit_rate_bps":5679}],"period":{"from":null,"to":null}}`+"\n",
+		`{"models":[{"model":"acme/large-1","requests":1,"input_tokens":1000,"output_tokens":0,"cache_read_tokens":0,"cache_write_tokens":0,"total_tokens":1000,"cost_usd":0.09965,"cache_hit_rate_bps":5679}],"period":{"from":null,"to":null},`+emptyContextJSON+"}\n",
 		out.String())
 }
 
