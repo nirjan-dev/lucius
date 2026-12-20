@@ -131,6 +131,118 @@ func TestContextOf(t *testing.T) {
 				PromptTokens:    1000,
 			},
 		},
+		{
+			// "Above" is strict: 100,000 is not above 100k, and 200,000 is above
+			// 100k but not above 200k. 200,000 of 300,000 is 66.67%.
+			Name: "a prompt exactly at a band's limit is not above it",
+			Requests: []usage.Request{
+				{Model: "acme/large-1", Input: 100_000, Cost: 300_000_000},
+				{Model: "acme/large-1", Input: 200_000, Cost: 600_000_000},
+			},
+			Want: usage.ContextTotals{
+				Unknown:      usage.ContextPart{Tokens: 300_000, Share: 10000, Requests: 2},
+				PromptTokens: 300_000,
+				Above100k:    usage.SizeBand{Requests: 1, PromptTokens: 200_000, Share: 6667, Cost: 600_000_000},
+			},
+		},
+		{
+			Name: "a request above 100k but not 200k is only in the first band",
+			Requests: []usage.Request{
+				{Model: "acme/large-1", Input: 150_000, Cost: 500_000_000},
+				{Model: "acme/large-1", Input: 50_000, Cost: 100_000_000},
+			},
+			Want: usage.ContextTotals{
+				Unknown:      usage.ContextPart{Tokens: 200_000, Share: 10000, Requests: 2},
+				PromptTokens: 200_000,
+				Above100k:    usage.SizeBand{Requests: 1, PromptTokens: 150_000, Share: 7500, Cost: 500_000_000},
+			},
+		},
+		{
+			// 250,000 of 300,000 is 83.33%, rounded to the nearest basis point.
+			Name: "a request above 200k is in both bands",
+			Requests: []usage.Request{
+				{Model: "acme/large-1", Input: 250_000, Cost: 800_000_000},
+				{Model: "acme/large-1", Input: 50_000, Cost: 100_000_000},
+			},
+			Want: usage.ContextTotals{
+				Unknown:      usage.ContextPart{Tokens: 300_000, Share: 10000, Requests: 2},
+				PromptTokens: 300_000,
+				Above100k:    usage.SizeBand{Requests: 1, PromptTokens: 250_000, Share: 8333, Cost: 800_000_000},
+				Above200k:    usage.SizeBand{Requests: 1, PromptTokens: 250_000, Share: 8333, Cost: 800_000_000},
+			},
+		},
+		{
+			// Its prompt is 10,000 + 140,000 cached: the bands look at the whole
+			// prompt, whatever category the request lands in.
+			Name: "a harness call above 100k counts in the band",
+			Requests: []usage.Request{
+				{Model: "acme/small-1", Input: 10_000, CacheRead: 140_000, Cost: 200_000_000, Purpose: "composer-prediction"},
+			},
+			Want: usage.ContextTotals{
+				HarnessCalls: usage.ContextPart{Tokens: 150_000, Share: 10000, Requests: 1},
+				PromptTokens: 150_000,
+				Above100k:    usage.SizeBand{Requests: 1, PromptTokens: 150_000, Share: 10000, Cost: 200_000_000},
+			},
+		},
+		{
+			// The first request's estimates (600 + 500) exceed its 1000-token
+			// prompt, so its Messages is -100; the second's is 1900. Messages
+			// overall is 1800 of 4000, so the shares are worked out as usual.
+			Name: "an overestimated request is counted, and its negative Messages is kept",
+			Requests: []usage.Request{
+				{
+					Model: "acme/large-1", Input: 100, CacheRead: 900,
+					Composition: &usage.Composition{ToolDefinitions: 600, Instructions: 500},
+				},
+				{
+					Model: "acme/large-1", Input: 300, CacheRead: 2700,
+					Composition: &usage.Composition{ToolDefinitions: 600, Instructions: 500},
+				},
+			},
+			Want: usage.ContextTotals{
+				ToolDefinitions:       usage.ContextPart{Tokens: 1200, Share: 3000, Requests: 2},
+				Instructions:          usage.ContextPart{Tokens: 1000, Share: 2500, Requests: 2},
+				Messages:              usage.ContextPart{Tokens: 1800, Share: 4500, Requests: 2},
+				PromptTokens:          4000,
+				RequestsOverestimated: 1,
+			},
+		},
+		{
+			// Messages overall is -100. Its tokens stay negative, but its share
+			// is worked out as 0, so tool definitions and instructions share
+			// the 10000: 600 and 500 of 1100 are 5454.55 and 4545.45.
+			Name: "a negative Messages total gets share 0",
+			Requests: []usage.Request{
+				{
+					Model: "acme/large-1", Input: 100, CacheRead: 900,
+					Composition: &usage.Composition{ToolDefinitions: 600, Instructions: 500},
+				},
+			},
+			Want: usage.ContextTotals{
+				ToolDefinitions:       usage.ContextPart{Tokens: 600, Share: 5455, Requests: 1},
+				Instructions:          usage.ContextPart{Tokens: 500, Share: 4545, Requests: 1},
+				Messages:              usage.ContextPart{Tokens: -100, Share: 0, Requests: 1},
+				PromptTokens:          1000,
+				RequestsOverestimated: 1,
+			},
+		},
+		{
+			// Estimates of exactly the prompt leave Messages at 0: not negative,
+			// so not overestimated.
+			Name: "estimates equal to the prompt are not overestimated",
+			Requests: []usage.Request{
+				{
+					Model: "acme/large-1", Input: 100, CacheRead: 1000,
+					Composition: &usage.Composition{ToolDefinitions: 600, Instructions: 500},
+				},
+			},
+			Want: usage.ContextTotals{
+				ToolDefinitions: usage.ContextPart{Tokens: 600, Share: 5455, Requests: 1},
+				Instructions:    usage.ContextPart{Tokens: 500, Share: 4545, Requests: 1},
+				Messages:        usage.ContextPart{Tokens: 0, Share: 0, Requests: 1},
+				PromptTokens:    1100,
+			},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.Name, func(t *testing.T) {

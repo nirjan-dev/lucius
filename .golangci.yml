@@ -6,6 +6,7 @@ linters:
     - bodyclose
     - contextcheck
     - errorlint
+    - gochecksumtype
     - gosec
     - misspell
     - noctx

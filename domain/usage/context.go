@@ -24,8 +24,41 @@ type ContextTotals struct {
 	// PromptTokens is input + cache read + cache write of every request in
 	// the period, as the provider counted them.
 	PromptTokens int64
-	Compactions  CompactionTotals
+	// RequestsOverestimated counts the requests whose estimated tool
+	// definitions and instructions exceed their prompt, so their Messages is
+	// negative.
+	RequestsOverestimated int
+	// Above100k and Above200k hold the requests, harness calls included,
+	// with more than 100,000 and more than 200,000 prompt tokens. Every
+	// request above 200k is also above 100k.
+	Above100k   SizeBand
+	Above200k   SizeBand
+	Compactions CompactionTotals
 }
+
+// SizeBand is the requests whose prompt is above a size, with their prompt
+// tokens and cost. Share is PromptTokens ÷ ContextTotals.PromptTokens,
+// rounded to the nearest basis point; bands overlap, so their shares don't
+// add up to 10000.
+type SizeBand struct {
+	Requests     int
+	PromptTokens int64
+	Share        BasisPoints
+	Cost         NanoUSD
+}
+
+// add counts one request in this band.
+func (b *SizeBand) add(prompt int64, cost NanoUSD) {
+	b.Requests++
+	b.PromptTokens += prompt
+	b.Cost += cost
+}
+
+// The limits of the size bands: a band holds prompts of more than its limit.
+const (
+	above100kLimit = 100_000
+	above200kLimit = 200_000
+)
 
 // ContextOf works out the context section from requests and compactions.
 func ContextOf(requests []Request, compactions []Compaction) ContextTotals {
@@ -36,6 +69,15 @@ func ContextOf(requests []Request, compactions []Compaction) ContextTotals {
 		// five categories add up to PromptTokens.
 		prompt := request.PromptTokens()
 		contextTotals.PromptTokens += prompt
+
+		// The bands look at every request's whole prompt, whatever its
+		// category.
+		if prompt > above100kLimit {
+			contextTotals.Above100k.add(prompt, request.Cost)
+		}
+		if prompt > above200kLimit {
+			contextTotals.Above200k.add(prompt, request.Cost)
+		}
 
 		if request.Purpose != "" {
 			contextTotals.HarnessCalls.add(prompt)
@@ -48,9 +90,13 @@ func ContextOf(requests []Request, compactions []Compaction) ContextTotals {
 		}
 
 		composition := request.Composition
+		messages := prompt - composition.ToolDefinitions - composition.Instructions
+		if messages < 0 {
+			contextTotals.RequestsOverestimated++
+		}
 		contextTotals.ToolDefinitions.add(composition.ToolDefinitions)
 		contextTotals.Instructions.add(composition.Instructions)
-		contextTotals.Messages.add(prompt - composition.ToolDefinitions - composition.Instructions)
+		contextTotals.Messages.add(messages)
 	}
 
 	// The order of this list is the order ties are broken in.
@@ -61,13 +107,18 @@ func ContextOf(requests []Request, compactions []Compaction) ContextTotals {
 		&contextTotals.HarnessCalls,
 		&contextTotals.Unknown,
 	}
+	// Only Messages can be negative, when overestimated requests outweigh
+	// the rest. Its tokens stay as they are, but it takes share 0, so the
+	// other categories share the 10000.
 	tokens := make([]int64, len(categories))
 	for i, category := range categories {
-		tokens[i] = category.Tokens
+		tokens[i] = max(category.Tokens, 0)
 	}
 	for i, share := range sharesOfPrompt(tokens) {
 		categories[i].Share = share
 	}
+	contextTotals.Above100k.Share = basisPoints(contextTotals.Above100k.PromptTokens, contextTotals.PromptTokens)
+	contextTotals.Above200k.Share = basisPoints(contextTotals.Above200k.PromptTokens, contextTotals.PromptTokens)
 
 	for _, compaction := range compactions {
 		contextTotals.Compactions.Count++

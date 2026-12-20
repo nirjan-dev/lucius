@@ -75,8 +75,9 @@ func TestReportForAPeriod(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := omp.Report(tc.sessions, tc.period)
 			assert.NoError(t, err)
+			assert.Equal(t, tc.wantModels, got.Models)
 			// The report says which period it covers: the one it was given.
-			assert.Equal(t, usage.Report{Models: tc.wantModels, Period: tc.period}, got)
+			assert.Equal(t, tc.period, got.Period)
 			assert.Equal(t, tc.wantModels == nil, got.Models == nil, "Models is nil")
 		})
 	}
