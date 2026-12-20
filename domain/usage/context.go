@@ -90,7 +90,7 @@ func ContextOf(requests []Request, compactions []Compaction) ContextTotals {
 		}
 
 		composition := request.Composition
-		messages := prompt - composition.ToolDefinitions - composition.Instructions
+		messages := composition.messages(prompt)
 		if messages < 0 {
 			contextTotals.RequestsOverestimated++
 		}

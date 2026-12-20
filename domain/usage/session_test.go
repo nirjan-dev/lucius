@@ -110,6 +110,60 @@ func TestSessionsOfPeakIgnoresOutputAndLargerHarnessCalls(t *testing.T) {
 	assert.Equal(t, new(int64(850)), got[0].PeakPromptTokens)
 }
 
+func TestSessionsOfMessagesGrowthUsesSignedChangesInComposition(t *testing.T) {
+	session := usage.Session{ID: "shop", Kind: usage.MainSessionKind}
+	requests := []usage.Request{
+		// Messages: 200 + 100 + 50 - 50 - 100 = 200.
+		{SessionID: "shop", FirstAssistant: true, Input: 200, CacheRead: 100, CacheWrite: 50, Output: 80,
+			Composition: &usage.Composition{ToolDefinitions: 50, Instructions: 100}},
+		{SessionID: "shop", Purpose: "title", Input: 900},
+		// Messages: 300, then -1 (an overestimate).
+		{SessionID: "shop", Input: 500, Composition: &usage.Composition{ToolDefinitions: 20, Instructions: 180}},
+		{SessionID: "shop", Input: 100, Composition: &usage.Composition{ToolDefinitions: 60, Instructions: 41}},
+	}
+
+	got := mustSessionsOf(t, []usage.Session{session}, requests)
+	// The title is not a step. The two changes are +100 and -301.
+	assert.Equal(t, new(-100.5), got[0].MessagesGrowthPerRequest)
+}
+
+func TestSessionsOfMessagesGrowthKeepsPairsOnBothSidesOfBreaks(t *testing.T) {
+	session := usage.Session{ID: "shop", Kind: usage.MainSessionKind}
+	reply := func(messages int64) usage.Request {
+		return usage.Request{SessionID: session.ID, Input: messages, Composition: &usage.Composition{}}
+	}
+	afterCompaction := reply(400)
+	afterCompaction.AfterContextBreak = true
+	requests := []usage.Request{
+		reply(100), reply(300), // +200
+		{SessionID: "shop", Input: 900}, // missing composition
+		reply(50), reply(20),            // -30
+		afterCompaction, reply(410), reply(430), reply(430), // +10, +20, 0
+	}
+
+	got := mustSessionsOf(t, []usage.Session{session}, requests)
+	// Weight all five pairs equally, not the three uninterrupted sequences.
+	assert.Equal(t, new(40.0), got[0].MessagesGrowthPerRequest)
+}
+
+func TestSessionsOfMessagesGrowthDistinguishesZeroFromNoPair(t *testing.T) {
+	sessions := []usage.Session{
+		{ID: "shop", Kind: usage.MainSessionKind},
+		{ID: "scout", Kind: usage.SubagentSessionKind, ParentID: "shop"},
+	}
+	requests := []usage.Request{
+		{SessionID: "shop", Input: 100, Composition: &usage.Composition{Instructions: 100}, Cost: 2},
+		{SessionID: "scout", Input: 70, Composition: &usage.Composition{}, Cost: 1},
+		{SessionID: "scout", Input: 120}, // breaks the scout's sequence, not shop's
+		{SessionID: "scout", Input: 30, Composition: &usage.Composition{}},
+		{SessionID: "shop", Input: 200, Composition: &usage.Composition{Instructions: 200}},
+	}
+
+	got := mustSessionsOf(t, sessions, requests)
+	assert.Equal(t, new(0.0), got[0].MessagesGrowthPerRequest)
+	assert.Equal(t, (*float64)(nil), got[1].MessagesGrowthPerRequest)
+}
+
 func TestSessionsOfOrdersParentAndSubagentByOwnCost(t *testing.T) {
 	shop := usage.Session{ID: "s1", Kind: usage.MainSessionKind, Project: "shop"}
 	scout := usage.Session{ID: "s2", Kind: usage.SubagentSessionKind, Project: "shop", ParentID: "s1", Agent: "scout"}

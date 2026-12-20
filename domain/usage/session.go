@@ -28,16 +28,17 @@ type Session struct {
 // SessionTotals counts the session's own requests in the report period.
 // Only CostIncludingSubagents also includes work delegated to other sessions.
 type SessionTotals struct {
-	Session                Session
-	Requests               int
-	TotalTokens            int64
-	Cost                   NanoUSD
-	CostIncludingSubagents NanoUSD
-	StartupPromptTokens    *int64 // nil when the first assistant request is outside the period
-	PeakPromptTokens       *int64 // nil when there are no assistant requests in the period
+	Session                  Session
+	Requests                 int
+	TotalTokens              int64
+	Cost                     NanoUSD
+	CostIncludingSubagents   NanoUSD
+	StartupPromptTokens      *int64   // nil when the first assistant request is outside the period
+	PeakPromptTokens         *int64   // nil when there are no assistant requests in the period
+	MessagesGrowthPerRequest *float64 // nil when no consecutive prompts are comparable
 }
 
-func (t *SessionTotals) add(r *Request) {
+func (t *SessionTotals) add(r *Request, growth *messagesGrowth) {
 	prompt := r.PromptTokens()
 	t.Requests++
 	t.TotalTokens += prompt + r.Output
@@ -53,6 +54,35 @@ func (t *SessionTotals) add(r *Request) {
 	} else {
 		*t.PeakPromptTokens = max(*t.PeakPromptTokens, prompt)
 	}
+	growth.add(r, prompt)
+}
+
+type messagesGrowth struct {
+	previous    int64
+	hasPrevious bool
+	change      int64
+	pairs       int
+}
+
+func (g *messagesGrowth) add(r *Request, prompt int64) {
+	if r.Composition == nil {
+		g.hasPrevious = false
+		return
+	}
+	messages := r.Composition.messages(prompt)
+	if g.hasPrevious && !r.AfterContextBreak {
+		g.change += messages - g.previous
+		g.pairs++
+	}
+	g.previous = messages
+	g.hasPrevious = true
+}
+
+func (g *messagesGrowth) mean() *float64 {
+	if g.pairs == 0 {
+		return nil
+	}
+	return new(float64(g.change) / float64(g.pairs))
 }
 
 // A session can pass spend up to its parent even when it has no report row.
@@ -61,9 +91,12 @@ type sessionNode struct {
 	pending   int // children whose costs have not arrived yet
 	delegated NanoUSD
 	row       int // -1 if the session has no requests in the period
+	growth    messagesGrowth
 }
 
 // SessionsOf sums each session's own requests, including harness calls.
+// Requests from different sessions may interleave. Within a session,
+// Messages growth follows the order in which the requests were recorded.
 // Only sessions with requests in the period appear, ordered by descending
 // cost, then descending total tokens, then ascending session ID.
 // A parent cycle invalidates the whole report, even outside the period.
@@ -95,9 +128,9 @@ func SessionsOf(sessions []Session, requests []Request) ([]SessionTotals, error)
 			node.row = len(totals)
 			totals = append(totals, SessionTotals{Session: sessions[i]})
 		}
-		totals[node.row].add(r)
+		totals[node.row].add(r, &node.growth)
 	}
-	if err := addSubagentCosts(sessions, nodes, totals); err != nil {
+	if err := finalizeSessions(sessions, nodes, totals); err != nil {
 		return nil, err
 	}
 
@@ -113,7 +146,7 @@ func SessionsOf(sessions []Session, requests []Request) ([]SessionTotals, error)
 
 // Start with leaves. A parent is ready only after every child has passed
 // along its whole subtree's cost.
-func addSubagentCosts(sessions []Session, nodes []sessionNode, totals []SessionTotals) error {
+func finalizeSessions(sessions []Session, nodes []sessionNode, totals []SessionTotals) error {
 	ready := make([]*sessionNode, 0, len(nodes))
 	for i := range nodes {
 		if nodes[i].pending == 0 {
@@ -129,6 +162,7 @@ func addSubagentCosts(sessions []Session, nodes []sessionNode, totals []SessionT
 			row := &totals[node.row]
 			cost += row.Cost
 			row.CostIncludingSubagents = cost
+			row.MessagesGrowthPerRequest = node.growth.mean()
 		}
 		if parent := node.parent; parent != nil {
 			parent.delegated += cost

@@ -62,6 +62,8 @@ const (
 	// 2200, instructions 3520 - 2200 = 1320, so messages 4400 - 3520 = 880;
 	// exactly 50%, 30% and 20%.
 	assistantLarge1WithSnapshot = `{"type":"message","id":"c4","parentId":"e3","timestamp":"2026-11-02T10:00:30.000Z","message":{"role":"assistant","provider":"acme","model":"large-1","usage":{"input":1000,"output":200,"cacheRead":3000,"cacheWrite":400,"cost":{"total":0.014}},"stopReason":"toolUse","contextSnapshot":{"promptTokens":4400,"nonMessageTokens":3520,"toolSchemaTokens":2200,"compactionEpoch":0}}}`
+	// assistantLarge2's usage: prompt 4550 minus 3500 non-message tokens leaves 1050.
+	assistantLarge2WithSnapshot = `{"type":"message","id":"c7","parentId":"e5","timestamp":"2026-11-02T10:01:20.000Z","message":{"role":"assistant","provider":"acme","model":"large-1","usage":{"input":500,"output":100,"cacheRead":4000,"cacheWrite":50,"cost":{"total":0.0073125}},"stopReason":"toolUse","contextSnapshot":{"promptTokens":4550,"nonMessageTokens":3500,"toolSchemaTokens":2200,"compactionEpoch":0}}}`
 	// assistantMedium1's usage (prompt 3000) on a model that loads tool
 	// schemas on demand: tool definitions 0, instructions 2500, messages 500.
 	assistantMedium1NoToolSchemas = `{"type":"message","id":"c8","parentId":"e7","timestamp":"2026-11-02T10:02:05.000Z","message":{"role":"assistant","provider":"acme","model":"medium-1","usage":{"input":700,"output":150,"cacheRead":2000,"cacheWrite":300,"cost":{"total":0.00405}},"stopReason":"stop","contextSnapshot":{"promptTokens":3000,"nonMessageTokens":2500,"toolSchemaTokens":0,"compactionEpoch":0}}}`

@@ -176,6 +176,8 @@ var everySession = []usage.SessionTotals{
 		Requests: 7, TotalTokens: 32170, Cost: 79_850_000,
 		CostIncludingSubagents: 105_550_000,
 		StartupPromptTokens:    new(int64(4400)), PeakPromptTokens: new(int64(9000)),
+		// Messages: 900, 2,900, 4,000, then an abort breaks the sequence before 5,500.
+		MessagesGrowthPerRequest: new(1550.0),
 	},
 	blogSession,
 	{
@@ -190,6 +192,7 @@ var everySession = []usage.SessionTotals{
 		Requests: 2, TotalTokens: 14150, Cost: 25_700_000,
 		CostIncludingSubagents: 25_700_000,
 		StartupPromptTokens:    new(int64(7000)), PeakPromptTokens: new(int64(7000)),
+		MessagesGrowthPerRequest: nil, // a compaction separates the two replies
 	},
 }
 

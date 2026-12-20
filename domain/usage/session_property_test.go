@@ -85,7 +85,8 @@ func TestPropertySessionsIncludeDescendantCostsOnce(t *testing.T) {
 	})
 }
 
-// Shuffle one input at a time. Even tied rows must keep the same order.
+// These forests have no compositions, so none of their measures depend on
+// request order. Shuffle one input at a time; even tied rows must stay put.
 func TestPropertySessionsIgnoreInputOrder(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		f := sessionForestGen().Draw(t, "forest")

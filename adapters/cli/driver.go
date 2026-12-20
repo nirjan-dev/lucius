@@ -98,18 +98,19 @@ func decodeSessionGroups(key string, groups []sessionGroupJSON) ([]usage.Session
 }
 
 type sessionJSON struct {
-	ID                     string      `json:"id"`
-	ParentID               string      `json:"parent_id"` // null leaves the ID empty
-	Project                string      `json:"project"`
-	Kind                   string      `json:"kind"`
-	Agent                  string      `json:"agent"`
-	StartedAt              time.Time   `json:"started_at"`
-	Requests               int         `json:"requests"`
-	TotalTokens            int64       `json:"total_tokens"`
-	Cost                   json.Number `json:"cost_usd"`
-	CostIncludingSubagents json.Number `json:"cost_including_subagents_usd"`
-	StartupPromptTokens    *int64      `json:"startup_prompt_tokens"`
-	PeakPromptTokens       *int64      `json:"peak_prompt_tokens"`
+	ID                       string      `json:"id"`
+	ParentID                 string      `json:"parent_id"` // null leaves the ID empty
+	Project                  string      `json:"project"`
+	Kind                     string      `json:"kind"`
+	Agent                    string      `json:"agent"`
+	StartedAt                time.Time   `json:"started_at"`
+	Requests                 int         `json:"requests"`
+	TotalTokens              int64       `json:"total_tokens"`
+	Cost                     json.Number `json:"cost_usd"`
+	CostIncludingSubagents   json.Number `json:"cost_including_subagents_usd"`
+	StartupPromptTokens      *int64      `json:"startup_prompt_tokens"`
+	PeakPromptTokens         *int64      `json:"peak_prompt_tokens"`
+	MessagesGrowthPerRequest *float64    `json:"messages_growth_per_request"`
 }
 
 func (s sessionJSON) totals() (usage.SessionTotals, error) {
@@ -130,12 +131,13 @@ func (s sessionJSON) totals() (usage.SessionTotals, error) {
 			Agent:     s.Agent,
 			StartedAt: s.StartedAt,
 		},
-		Requests:               s.Requests,
-		TotalTokens:            s.TotalTokens,
-		Cost:                   cost,
-		CostIncludingSubagents: costIncludingSubagents,
-		StartupPromptTokens:    s.StartupPromptTokens,
-		PeakPromptTokens:       s.PeakPromptTokens,
+		Requests:                 s.Requests,
+		TotalTokens:              s.TotalTokens,
+		Cost:                     cost,
+		CostIncludingSubagents:   costIncludingSubagents,
+		StartupPromptTokens:      s.StartupPromptTokens,
+		PeakPromptTokens:         s.PeakPromptTokens,
+		MessagesGrowthPerRequest: s.MessagesGrowthPerRequest,
 	}, nil
 }
 

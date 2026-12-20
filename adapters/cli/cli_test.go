@@ -233,8 +233,9 @@ func TestReportPrintsSessions(t *testing.T) {
 	stub := &StubReportBuilder{Report: usage.Report{Sessions: []usage.SessionTotals{
 		{
 			Session:  usage.Session{ID: "main-00000001", Project: "shop", Kind: usage.MainSessionKind, StartedAt: start},
-			Requests: 2, TotalTokens: 5270, Cost: 8_012_500, CostIncludingSubagents: 8_012_501,
-			StartupPromptTokens: new(int64(1200)), PeakPromptTokens: new(int64(3000)),
+			Requests: 3, TotalTokens: 5270, Cost: 8_012_500, CostIncludingSubagents: 8_012_501,
+			MessagesGrowthPerRequest: new(-100.5),
+			StartupPromptTokens:      new(int64(1200)), PeakPromptTokens: new(int64(3000)),
 		},
 		{
 			Session: usage.Session{
@@ -245,8 +246,9 @@ func TestReportPrintsSessions(t *testing.T) {
 		},
 		{
 			Session:             usage.Session{ID: "s3", Kind: usage.SubagentSessionKind, StartedAt: start.Add(time.Minute)},
-			Requests:            1,
+			Requests:            2,
 			StartupPromptTokens: new(int64(0)), PeakPromptTokens: new(int64(0)),
+			MessagesGrowthPerRequest: new(0.0),
 		},
 	}}}
 	var out bytes.Buffer
@@ -254,9 +256,9 @@ func TestReportPrintsSessions(t *testing.T) {
 
 	assert.NoError(t, app.Run([]string{"report", "--local", t.TempDir(), "--format", "json"}))
 	const want = `"sessions":[` +
-		`{"id":"main-00000001","parent_id":null,"project":"shop","kind":"main","agent":"","started_at":"2026-11-02T10:00:00Z","requests":2,"total_tokens":5270,"cost_usd":0.0080125,"cost_including_subagents_usd":0.008012501,"startup_prompt_tokens":1200,"peak_prompt_tokens":3000},` +
-		`{"id":"scout-00000002","parent_id":"main-00000001","project":"shop","kind":"subagent","agent":"CodeScout","started_at":"2026-11-02T10:00:01.25Z","requests":1,"total_tokens":40,"cost_usd":0.000000001,"cost_including_subagents_usd":0.000000001,"startup_prompt_tokens":null,"peak_prompt_tokens":null},` +
-		`{"id":"s3","parent_id":null,"project":"","kind":"subagent","agent":"","started_at":"2026-11-02T10:01:00Z","requests":1,"total_tokens":0,"cost_usd":0,"cost_including_subagents_usd":0,"startup_prompt_tokens":0,"peak_prompt_tokens":0}]`
+		`{"id":"main-00000001","parent_id":null,"project":"shop","kind":"main","agent":"","started_at":"2026-11-02T10:00:00Z","requests":3,"total_tokens":5270,"cost_usd":0.0080125,"cost_including_subagents_usd":0.008012501,"startup_prompt_tokens":1200,"peak_prompt_tokens":3000,"messages_growth_per_request":-100.5},` +
+		`{"id":"scout-00000002","parent_id":"main-00000001","project":"shop","kind":"subagent","agent":"CodeScout","started_at":"2026-11-02T10:00:01.25Z","requests":1,"total_tokens":40,"cost_usd":0.000000001,"cost_including_subagents_usd":0.000000001,"startup_prompt_tokens":null,"peak_prompt_tokens":null,"messages_growth_per_request":null},` +
+		`{"id":"s3","parent_id":null,"project":"","kind":"subagent","agent":"","started_at":"2026-11-02T10:01:00Z","requests":2,"total_tokens":0,"cost_usd":0,"cost_including_subagents_usd":0,"startup_prompt_tokens":0,"peak_prompt_tokens":0,"messages_growth_per_request":0}]`
 	assert.Contains(t, out.String(), want)
 }
 
@@ -391,6 +393,7 @@ func TestReportPrintsATable(t *testing.T) {
 						},
 						Requests: 5, TotalTokens: 1_252_912, Cost: 1_234_500_000, CostIncludingSubagents: 1_234_500_000,
 						StartupPromptTokens: new(int64(4400)), PeakPromptTokens: new(int64(195_100)),
+						MessagesGrowthPerRequest: new(-1234.5),
 					},
 					{
 						Session: usage.Session{
@@ -453,9 +456,9 @@ ID          Parent  Project      Kind    Agent          Started UTC  Requests  T
 00000101         -     shop      main        -  2026-12-15 09:15:47         1           620  $0.0007              $1.2352
 
 SESSION CONTEXT
-ID        Start-up prompt tokens  Peak prompt tokens
-00000102                   4,400             195,100
-00000101                       -                   -
+ID        Start-up prompt tokens  Peak prompt tokens  Messages growth/request
+00000102                   4,400             195,100                 -1,234.5
+00000101                       -                   -                        -
 `,
 		},
 		{
@@ -563,7 +566,8 @@ func TestReportTableUsesShortestUniqueSessionIDSuffixes(t *testing.T) {
 		{
 			Session:  usage.Session{ID: parent, Project: "shop", Kind: usage.MainSessionKind, StartedAt: start},
 			Requests: 4, TotalTokens: 4000, Cost: 4_000_000_000, CostIncludingSubagents: 8_000_000_000,
-			PeakPromptTokens: new(int64(3000)),
+			PeakPromptTokens:         new(int64(3000)),
+			MessagesGrowthPerRequest: new(0.0),
 		},
 		{
 			Session: usage.Session{
@@ -596,11 +600,11 @@ Z12345678   ÄA12345678     shop  subagent   review  2026-11-02 10:01:00        
 12345678    ÄA12345678     shop  subagent    check  2026-11-02 10:03:00         1         1,000    $1                   $1
 
 SESSION CONTEXT
-ID          Start-up prompt tokens  Peak prompt tokens
-ÄA12345678                       -               3,000
-Z12345678                        -                   -
-é7654321                         -                   -
-12345678                         -                   -
+ID          Start-up prompt tokens  Peak prompt tokens  Messages growth/request
+ÄA12345678                       -               3,000                      0.0
+Z12345678                        -                   -                        -
+é7654321                         -                   -                        -
+12345678                         -                   -                        -
 `)
 }
 
@@ -610,6 +614,7 @@ func TestReportTableDistinguishesMissingSessionDetailsFromInapplicableOnes(t *te
 		{
 			Session:  usage.Session{ID: "s1", Kind: usage.MainSessionKind, StartedAt: start},
 			Requests: 1234, TotalTokens: 4321, Cost: 1_234_567_891, CostIncludingSubagents: 1_234_567_892,
+			PeakPromptTokens: new(int64(100)), MessagesGrowthPerRequest: new(8.0 / 3),
 		},
 		{
 			Session: usage.Session{
@@ -644,11 +649,11 @@ s4       s3     shop  subagent    check  2026-11-02 10:03:00         1          
 s3       s1     shop  subagent  Unknown  2026-11-02 10:02:00         1             0            $0         $0.000000001
 
 SESSION CONTEXT
-ID  Start-up prompt tokens  Peak prompt tokens
-s1                       -                   -
-s2                       -                   -
-s4                       -                   -
-s3                       0                   0
+ID  Start-up prompt tokens  Peak prompt tokens  Messages growth/request
+s1                       -                 100                      2.7
+s2                       -                   -                        -
+s4                       -                   -                        -
+s3                       0                   0                        -
 `)
 }
 

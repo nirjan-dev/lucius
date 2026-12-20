@@ -81,6 +81,9 @@ _Avoid_: system prompt, non-message context, codified context
 The part of a prompt holding the **Session** so far: user prompts, model replies, **Tool calls** and their results.
 _Avoid_: conversation, history
 
+**Messages growth per request**:
+The mean signed change in **Messages** tokens between consecutive **Requests** in a **Session**, ignoring **Harness calls**. Both requests must have a **Context composition** and fall in the report period, with no **Compaction** between them.
+
 **Unknown prompt tokens**:
 The prompt tokens of **Requests** that are not **Harness calls** and have no **Context composition**, such as aborted requests or those from a **Harness** that records none.
 _Avoid_: not split, unmeasured, excluded

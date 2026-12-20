@@ -66,6 +66,28 @@ func TestReadSessionsMarksTheFirstAssistantBeforeFiltering(t *testing.T) {
 	assert.Equal(t, []string{"s3/e8"}, first)
 }
 
+func TestReadSessionsKeepsContextBreaksInFileOrder(t *testing.T) {
+	// The compaction and the late title are outside the window. Only the
+	// compaction breaks the sequence. The middle reply is too early.
+	sessions := fstest.MapFS{mainSessionPath: file(
+		header1, assistantLarge2, compaction1, harnessCallSmall1, assistantMedium1NoToolSchemas,
+		assistantLarge1WithSnapshot, assistantLarge1Aborted, harnessCallSmall1, assistantMedium1,
+		compaction1, taskHeader, assistantLarge2,
+	)}
+	period := usage.Period{From: nov2At("10:01:20.000"), To: nov2At("10:02:10.000")}
+	got, err := omp.ReadSessions(sessions, period)
+	assert.NoError(t, err)
+
+	var afterBreak []string
+	for _, r := range got.Requests {
+		if r.AfterContextBreak {
+			afterBreak = append(afterBreak, r.SessionID+"/"+r.EntryID)
+		}
+	}
+	assert.Equal(t, []string{"s1/c8", "s1/c6"}, afterBreak)
+	assert.Zero(t, got.Compactions)
+}
+
 func TestReadSessionsKindAndAgent(t *testing.T) {
 	cases := []struct {
 		name    string

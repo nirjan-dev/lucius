@@ -171,7 +171,7 @@ func sessionTables(sessions []usage.SessionTotals) (summary, context string) {
 	rows := make([][]string, len(sessions)+1)
 	rows[0] = []string{"ID", "Parent", "Project", "Kind", "Agent", "Started UTC", "Requests", "Total tokens", "Cost", "Including subagents"}
 	prompts := make([][]string, len(sessions)+1)
-	prompts[0] = []string{"ID", "Start-up prompt tokens", "Peak prompt tokens"}
+	prompts[0] = []string{"ID", "Start-up prompt tokens", "Peak prompt tokens", "Messages growth/request"}
 	for i := range sessions {
 		t := &sessions[i]
 		s := &t.Session
@@ -193,7 +193,10 @@ func sessionTables(sessions []usage.SessionTotals) (summary, context string) {
 			groupDigits(t.TotalTokens),
 			cost, including,
 		}
-		prompts[i+1] = []string{id, tokenCount(t.StartupPromptTokens), tokenCount(t.PeakPromptTokens)}
+		prompts[i+1] = []string{
+			id, tokenCount(t.StartupPromptTokens), tokenCount(t.PeakPromptTokens),
+			meanTokens(t.MessagesGrowthPerRequest),
+		}
 	}
 	return alignedTable(rows), alignedTable(prompts)
 }

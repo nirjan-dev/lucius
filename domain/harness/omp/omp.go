@@ -70,7 +70,7 @@ func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usag
 
 	reader := bufio.NewReader(openedFile)
 	var session *usage.Session
-	var legacyParent, firstAssistant bool
+	var legacyParent, firstAssistant, afterContextBreak bool
 	for {
 		readLine, err := reader.ReadBytes('\n')
 		if errors.Is(err, io.EOF) {
@@ -102,21 +102,25 @@ func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usag
 			session = &entries.Sessions[len(entries.Sessions)-1]
 			legacyParent = e.legacyParent()
 			firstAssistant = true
+			afterContextBreak = false
 		case sessionInit:
 			if session != nil {
 				e.applyTo(session, legacyParent)
 			}
 		case assistantReply:
 			if count {
-				entries.Requests = append(entries.Requests, e.request(session.ID, firstAssistant))
+				entries.Requests = append(entries.Requests, e.request(session.ID, firstAssistant, afterContextBreak))
 			}
 			// An earlier reply outside the period still used the session's start-up prompt.
 			firstAssistant = false
+			afterContextBreak = !count
 		case harnessCall:
 			if count {
 				entries.Requests = append(entries.Requests, e.request(session.ID))
 			}
 		case compactionEntry:
+			// File order determines adjacency, even when the period excludes the entry.
+			afterContextBreak = true
 			if count {
 				entries.Compactions = append(entries.Compactions, e.compaction())
 			}

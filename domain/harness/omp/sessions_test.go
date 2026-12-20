@@ -151,6 +151,59 @@ func TestReportNestedSessions(t *testing.T) {
 	})
 }
 
+func TestReportMessagesGrowthPerRequest(t *testing.T) {
+	// In clock order the three compositions have 880, 1050 and 500 Messages tokens.
+	cases := []struct {
+		name    string
+		session *fstest.MapFile
+		period  usage.Period
+		want    *float64
+	}{
+		{
+			name:    "file order wins over timestamps and a title does not interrupt the pair",
+			session: file(header1, assistantMedium1NoToolSchemas, harnessCallSmall1, assistantLarge1WithSnapshot),
+			want:    new(380.0),
+		},
+		{
+			name:    "an earlier reply is not a baseline for the first visible request",
+			session: file(header1, assistantLarge1WithSnapshot, assistantLarge2WithSnapshot, assistantMedium1NoToolSchemas),
+			period:  usage.Period{From: nov2At("10:01:20.000"), To: nov2At("10:02:10.000")},
+			want:    new(-550.0),
+		},
+		{
+			name:    "a reply exactly at the end cannot complete a pair",
+			session: file(header1, assistantLarge1WithSnapshot, assistantLarge2WithSnapshot, assistantMedium1NoToolSchemas),
+			period:  usage.Period{From: nov2At("10:00:30.000"), To: nov2At("10:02:05.000")},
+			want:    new(170.0),
+		},
+		{
+			name:    "an excluded reply between visible replies breaks the pair",
+			session: file(header1, assistantLarge2WithSnapshot, assistantLarge1WithSnapshot, assistantMedium1NoToolSchemas),
+			period:  usage.Period{From: nov2At("10:01:20.000")},
+		},
+		{
+			name:    "a compaction breaks the pair even when both snapshots have the same epoch",
+			session: file(header1, assistantLarge1WithSnapshot, compaction1, assistantMedium1NoToolSchemas),
+		},
+		{
+			name:    "a reply without a composition breaks the pair",
+			session: file(header1, assistantLarge1WithSnapshot, assistantLarge1Aborted, assistantMedium1NoToolSchemas),
+		},
+		{
+			name:    "a new pair can start after a compaction",
+			session: file(header1, assistantLarge1WithSnapshot, compaction1, assistantLarge2WithSnapshot, assistantMedium1NoToolSchemas),
+			want:    new(-550.0),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := omp.Report(fstest.MapFS{mainSessionPath: tc.session}, tc.period)
+			assert.NoError(t, err)
+			assert.Equal(t, tc.want, got.Sessions[0].MessagesGrowthPerRequest)
+		})
+	}
+}
+
 func TestReportSessions(t *testing.T) {
 	sessions := fstest.MapFS{
 		mainSessionPath:              file(header1, assistantLarge1, assistantLarge2, harnessCallSmall1, compaction1),

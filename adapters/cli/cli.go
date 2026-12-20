@@ -86,18 +86,19 @@ type sessionGroupOutput struct {
 }
 
 type sessionOutput struct {
-	ID                     string      `json:"id"`
-	ParentID               *string     `json:"parent_id"`
-	Project                string      `json:"project"`
-	Kind                   string      `json:"kind"`
-	Agent                  string      `json:"agent"`
-	StartedAt              time.Time   `json:"started_at"`
-	Requests               int         `json:"requests"`
-	TotalTokens            int64       `json:"total_tokens"`
-	Cost                   json.Number `json:"cost_usd"`
-	CostIncludingSubagents json.Number `json:"cost_including_subagents_usd"`
-	StartupPromptTokens    *int64      `json:"startup_prompt_tokens"`
-	PeakPromptTokens       *int64      `json:"peak_prompt_tokens"`
+	ID                       string      `json:"id"`
+	ParentID                 *string     `json:"parent_id"`
+	Project                  string      `json:"project"`
+	Kind                     string      `json:"kind"`
+	Agent                    string      `json:"agent"`
+	StartedAt                time.Time   `json:"started_at"`
+	Requests                 int         `json:"requests"`
+	TotalTokens              int64       `json:"total_tokens"`
+	Cost                     json.Number `json:"cost_usd"`
+	CostIncludingSubagents   json.Number `json:"cost_including_subagents_usd"`
+	StartupPromptTokens      *int64      `json:"startup_prompt_tokens"`
+	PeakPromptTokens         *int64      `json:"peak_prompt_tokens"`
+	MessagesGrowthPerRequest *float64    `json:"messages_growth_per_request"`
 }
 
 type harnessCallOutput struct {
@@ -222,17 +223,18 @@ func newSessionGroupOutputs(groups []usage.SessionGroupTotals) []sessionGroupOut
 
 func newSessionOutput(t *usage.SessionTotals) sessionOutput {
 	out := sessionOutput{
-		ID:                     t.Session.ID,
-		Project:                t.Session.Project,
-		Kind:                   string(t.Session.Kind),
-		Agent:                  t.Session.Agent,
-		StartedAt:              t.Session.StartedAt.UTC(),
-		Requests:               t.Requests,
-		TotalTokens:            t.TotalTokens,
-		Cost:                   json.Number(dollars(t.Cost)),
-		CostIncludingSubagents: json.Number(dollars(t.CostIncludingSubagents)),
-		StartupPromptTokens:    t.StartupPromptTokens,
-		PeakPromptTokens:       t.PeakPromptTokens,
+		ID:                       t.Session.ID,
+		Project:                  t.Session.Project,
+		Kind:                     string(t.Session.Kind),
+		Agent:                    t.Session.Agent,
+		StartedAt:                t.Session.StartedAt.UTC(),
+		Requests:                 t.Requests,
+		TotalTokens:              t.TotalTokens,
+		Cost:                     json.Number(dollars(t.Cost)),
+		CostIncludingSubagents:   json.Number(dollars(t.CostIncludingSubagents)),
+		StartupPromptTokens:      t.StartupPromptTokens,
+		PeakPromptTokens:         t.PeakPromptTokens,
+		MessagesGrowthPerRequest: t.MessagesGrowthPerRequest,
 	}
 	if t.Session.ParentID != "" {
 		out.ParentID = &t.Session.ParentID
