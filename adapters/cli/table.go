@@ -46,6 +46,15 @@ func writeTable(w io.Writer, r usage.Report) error {
 		"HARNESS CALLS",
 		harnessCallsTable(r.HarnessCalls),
 		"",
+		"SESSIONS BY KIND",
+		sessionGroupsTable("Kind", r.SessionGroups.ByKind, noSessions),
+		"",
+		"SUBAGENTS BY AGENT",
+		sessionGroupsTable("Agent", r.SessionGroups.ByAgent, "No subagents in this period."),
+		"",
+		"SESSIONS BY PROJECT",
+		sessionGroupsTable("Project", r.SessionGroups.ByProject, noSessions),
+		"",
 		"SESSIONS",
 		sessionsTable(r.Sessions),
 	}
@@ -127,9 +136,28 @@ func harnessCallRow(category, purpose string, requests int, promptTokens int64, 
 	return []string{category, purpose, groupDigits(int64(requests)), groupDigits(promptTokens), "$" + dollars(cost)}
 }
 
+const noSessions = "No sessions in this period."
+
+func sessionGroupsTable(column string, groups []usage.SessionGroupTotals, empty string) string {
+	if len(groups) == 0 {
+		return empty
+	}
+	rows := make([][]string, len(groups)+1)
+	rows[0] = []string{column, "Sessions", "Requests", "Cost"}
+	for i, group := range groups {
+		rows[i+1] = []string{
+			cmp.Or(group.Name, "Unknown"),
+			groupDigits(int64(group.Sessions)),
+			groupDigits(int64(group.Requests)),
+			"$" + dollars(group.Cost),
+		}
+	}
+	return alignedTable(rows)
+}
+
 func sessionsTable(sessions []usage.SessionTotals) string {
 	if len(sessions) == 0 {
-		return "No sessions in this period."
+		return noSessions
 	}
 	ids := sessionIDSuffixes(sessions)
 	rows := make([][]string, len(sessions)+1)

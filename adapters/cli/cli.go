@@ -61,11 +61,25 @@ func parseSince(value string) (time.Duration, error) {
 // reportOutput is what `lucius report --format json` prints: the CLI's output
 // contract, separate from the domain's types.
 type reportOutput struct {
-	Models       []modelOutput       `json:"models"`
-	Period       periodOutput        `json:"period"`
-	Context      contextOutput       `json:"context"`
-	HarnessCalls []harnessCallOutput `json:"harness_calls"`
-	Sessions     []sessionOutput     `json:"sessions"`
+	Models        []modelOutput       `json:"models"`
+	Period        periodOutput        `json:"period"`
+	Context       contextOutput       `json:"context"`
+	HarnessCalls  []harnessCallOutput `json:"harness_calls"`
+	SessionGroups sessionGroupsOutput `json:"session_groups"`
+	Sessions      []sessionOutput     `json:"sessions"`
+}
+
+type sessionGroupsOutput struct {
+	ByKind    []sessionGroupOutput `json:"by_kind"`
+	ByAgent   []sessionGroupOutput `json:"by_agent"`
+	ByProject []sessionGroupOutput `json:"by_project"`
+}
+
+type sessionGroupOutput struct {
+	Name     string      `json:"name"`
+	Sessions int         `json:"sessions"`
+	Requests int         `json:"requests"`
+	Cost     json.Number `json:"cost_usd"`
 }
 
 type sessionOutput struct {
@@ -156,7 +170,12 @@ func newReportOutput(r usage.Report) reportOutput {
 		Period:       periodOutput{From: r.Period.From, To: r.Period.To},
 		Context:      newContextOutput(r.Context),
 		HarnessCalls: make([]harnessCallOutput, len(r.HarnessCalls)),
-		Sessions:     make([]sessionOutput, len(r.Sessions)),
+		SessionGroups: sessionGroupsOutput{
+			ByKind:    newSessionGroupOutputs(r.SessionGroups.ByKind),
+			ByAgent:   newSessionGroupOutputs(r.SessionGroups.ByAgent),
+			ByProject: newSessionGroupOutputs(r.SessionGroups.ByProject),
+		},
+		Sessions: make([]sessionOutput, len(r.Sessions)),
 	}
 	for _, m := range r.Models {
 		out.Models = append(out.Models, modelOutput{
@@ -176,6 +195,19 @@ func newReportOutput(r usage.Report) reportOutput {
 	}
 	for i := range r.Sessions {
 		out.Sessions[i] = newSessionOutput(&r.Sessions[i])
+	}
+	return out
+}
+
+func newSessionGroupOutputs(groups []usage.SessionGroupTotals) []sessionGroupOutput {
+	out := make([]sessionGroupOutput, len(groups))
+	for i, group := range groups {
+		out[i] = sessionGroupOutput{
+			Name:     group.Name,
+			Sessions: group.Sessions,
+			Requests: group.Requests,
+			Cost:     json.Number(dollars(group.Cost)),
+		}
 	}
 	return out
 }

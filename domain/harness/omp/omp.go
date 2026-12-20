@@ -24,11 +24,12 @@ func Report(sessions fs.FS, period usage.Period) (usage.Report, error) {
 		return usage.Report{}, err
 	}
 	return usage.Report{
-		Models:       usage.Totals(entries.Requests),
-		Period:       period,
-		Context:      usage.ContextOf(entries.Requests, entries.Compactions),
-		HarnessCalls: usage.HarnessCallsOf(entries.Requests, categoryOf),
-		Sessions:     rows,
+		Models:        usage.Totals(entries.Requests),
+		Period:        period,
+		Context:       usage.ContextOf(entries.Requests, entries.Compactions),
+		HarnessCalls:  usage.HarnessCallsOf(entries.Requests, categoryOf),
+		SessionGroups: usage.SessionGroupsOf(rows),
+		Sessions:      rows,
 	}, nil
 }
 

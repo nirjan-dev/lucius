@@ -18,9 +18,11 @@ import (
 // emptyContextJSON is the context section of a report with no requests.
 const emptyContextJSON = `"context":{"tool_definitions":{"tokens":0,"share_bps":0,"requests":0},"instructions":{"tokens":0,"share_bps":0,"requests":0},"messages":{"tokens":0,"share_bps":0,"requests":0},"harness_calls":{"tokens":0,"share_bps":0,"requests":0},"unknown":{"tokens":0,"share_bps":0,"requests":0},"prompt_tokens":0,"requests_overestimated":0,"above_100k":{"requests":0,"prompt_tokens":0,"share_bps":0,"cost_usd":0},"above_200k":{"requests":0,"prompt_tokens":0,"share_bps":0,"cost_usd":0},"compactions":{"count":0,"tokens_before":0,"tokens_after":0}}`
 
+const emptySessionGroupsJSON = `"session_groups":{"by_kind":[],"by_agent":[],"by_project":[]}`
+
 // emptyModelsCLIOutput is what report prints when the built report has no
 // models and covers all time.
-const emptyModelsCLIOutput = `{"models":[],"period":{"from":null,"to":null},` + emptyContextJSON + `,"harness_calls":[],"sessions":[]}` + "\n"
+const emptyModelsCLIOutput = `{"models":[],"period":{"from":null,"to":null},` + emptyContextJSON + `,"harness_calls":[],` + emptySessionGroupsJSON + `,"sessions":[]}` + "\n"
 
 func TestReport(t *testing.T) {
 	dir := t.TempDir()
@@ -155,7 +157,7 @@ func TestReportPrintsTheBuiltReport(t *testing.T) {
 	assert.NoError(t, err)
 
 	assert.Equal(t,
-		`{"models":[{"model":"acme/large-1","requests":1,"input_tokens":1000,"output_tokens":0,"cache_read_tokens":0,"cache_write_tokens":0,"total_tokens":1000,"cost_usd":0.09965,"cache_hit_rate_bps":5679}],"period":{"from":null,"to":null},`+emptyContextJSON+`,"harness_calls":[],"sessions":[]}`+"\n",
+		`{"models":[{"model":"acme/large-1","requests":1,"input_tokens":1000,"output_tokens":0,"cache_read_tokens":0,"cache_write_tokens":0,"total_tokens":1000,"cost_usd":0.09965,"cache_hit_rate_bps":5679}],"period":{"from":null,"to":null},`+emptyContextJSON+`,"harness_calls":[],`+emptySessionGroupsJSON+`,"sessions":[]}`+"\n",
 		out.String())
 }
 
@@ -185,6 +187,35 @@ func TestReportPrintsHarnessCalls(t *testing.T) {
 		`{"purpose":"find","requests":1,"prompt_tokens":300,"cost_usd":0.000000001}]},` +
 		`{"category":"unknown","requests":1,"prompt_tokens":40,"cost_usd":0,"purposes":[` +
 		`{"purpose":"(missing)","requests":1,"prompt_tokens":40,"cost_usd":0}]}]`
+	assert.Contains(t, out.String(), want)
+}
+
+func TestReportPrintsSessionGroups(t *testing.T) {
+	stub := &StubReportBuilder{Report: usage.Report{SessionGroups: usage.SessionGroups{
+		ByKind: []usage.SessionGroupTotals{
+			{Name: "subagent", Sessions: 2, Requests: 5, Cost: 1_000_001},
+			{Name: "main", Sessions: 1, Requests: 1},
+		},
+		ByAgent: []usage.SessionGroupTotals{
+			{Name: "CodeScout", Sessions: 1, Requests: 4, Cost: 1_000_000},
+			{Name: "", Sessions: 1, Requests: 1, Cost: 1},
+		},
+		ByProject: []usage.SessionGroupTotals{
+			{Name: "shop", Sessions: 2, Requests: 5, Cost: 1_000_001},
+			{Name: "", Sessions: 1, Requests: 1},
+		},
+	}}}
+	var out bytes.Buffer
+	app := cli.App{Out: &out, BuildReport: stub.BuildReport}
+
+	assert.NoError(t, app.Run([]string{"report", "--local", t.TempDir(), "--format", "json"}))
+	const want = `"session_groups":{"by_kind":[` +
+		`{"name":"subagent","sessions":2,"requests":5,"cost_usd":0.001000001},` +
+		`{"name":"main","sessions":1,"requests":1,"cost_usd":0}],"by_agent":[` +
+		`{"name":"CodeScout","sessions":1,"requests":4,"cost_usd":0.001},` +
+		`{"name":"","sessions":1,"requests":1,"cost_usd":0.000000001}],"by_project":[` +
+		`{"name":"shop","sessions":2,"requests":5,"cost_usd":0.001000001},` +
+		`{"name":"","sessions":1,"requests":1,"cost_usd":0}]}`
 	assert.Contains(t, out.String(), want)
 }
 
@@ -319,6 +350,18 @@ func TestReportPrintsATable(t *testing.T) {
 						},
 					},
 				},
+				SessionGroups: usage.SessionGroups{
+					ByKind: []usage.SessionGroupTotals{
+						{Name: "subagent", Sessions: 1, Requests: 5, Cost: 1_234_500_000},
+						{Name: "main", Sessions: 1, Requests: 1, Cost: 700_000},
+					},
+					ByAgent: []usage.SessionGroupTotals{
+						{Name: "explore", Sessions: 1, Requests: 5, Cost: 1_234_500_000},
+					},
+					ByProject: []usage.SessionGroupTotals{
+						{Name: "shop", Sessions: 2, Requests: 6, Cost: 1_235_200_000},
+					},
+				},
 				// Explore comes first by own cost, even though its parent spent more including subagents.
 				Sessions: []usage.SessionTotals{
 					{
@@ -370,6 +413,19 @@ feature        recap         1      1,100,000            $1
 tool      web-search         1         50,000       $0.0048
                Total         1         50,000       $0.0048
 
+SESSIONS BY KIND
+Kind      Sessions  Requests     Cost
+subagent         1         5  $1.2345
+main             1         1  $0.0007
+
+SUBAGENTS BY AGENT
+Agent    Sessions  Requests     Cost
+explore         1         5  $1.2345
+
+SESSIONS BY PROJECT
+Project  Sessions  Requests     Cost
+shop            2         6  $1.2352
+
 SESSIONS
 ID          Parent  Project      Kind    Agent          Started UTC  Requests  Total tokens     Cost  Including subagents
 00000102  00000101     shop  subagent  explore  2026-12-15 09:32:00         5     1,252,912  $1.2345              $1.2345
@@ -405,6 +461,15 @@ Compactions: 0
 HARNESS CALLS
 No harness calls in this period.
 
+SESSIONS BY KIND
+No sessions in this period.
+
+SUBAGENTS BY AGENT
+No subagents in this period.
+
+SESSIONS BY PROJECT
+No sessions in this period.
+
 SESSIONS
 No sessions in this period.
 `,
@@ -420,6 +485,34 @@ No sessions in this period.
 			assert.Equal(t, strings.TrimPrefix(tc.want, "\n"), out.String())
 		})
 	}
+}
+
+func TestReportTableKeepsUnnamedGroupsAndZeroSpend(t *testing.T) {
+	stub := &StubReportBuilder{Report: usage.Report{SessionGroups: usage.SessionGroups{
+		ByKind: []usage.SessionGroupTotals{
+			{Name: "subagent", Sessions: 1234, Requests: 4321, Cost: 1},
+		},
+		ByAgent: []usage.SessionGroupTotals{
+			{Name: "", Sessions: 1233, Requests: 4320, Cost: 1},
+			{Name: "review", Sessions: 1, Requests: 1},
+		},
+		ByProject: []usage.SessionGroupTotals{
+			{Name: "", Sessions: 1234, Requests: 4321, Cost: 1},
+		},
+	}}}
+	var out bytes.Buffer
+	app := cli.App{Out: &out, BuildReport: stub.BuildReport}
+	assert.NoError(t, app.Run([]string{"report", "--local", t.TempDir(), "--format", "table"}))
+	assert.Contains(t, out.String(), `
+SUBAGENTS BY AGENT
+Agent    Sessions  Requests          Cost
+Unknown     1,233     4,320  $0.000000001
+review          1         1            $0
+
+SESSIONS BY PROJECT
+Project  Sessions  Requests          Cost
+Unknown     1,234     4,321  $0.000000001
+`)
 }
 
 func TestReportTableUsesShortestUniqueSessionIDSuffixes(t *testing.T) {

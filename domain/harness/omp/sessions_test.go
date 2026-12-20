@@ -37,6 +37,28 @@ func TestReportRejectsParentCycleOutsidePeriod(t *testing.T) {
 	assert.Zero(t, got)
 }
 
+func TestReportSessionGroups(t *testing.T) {
+	// Only the scout's title call and the parent's compaction fall in the period.
+	sessions := fstest.MapFS{
+		mainSessionPath:              file(header1, assistantLarge2, compaction1),
+		sessionDir + "Explore.jsonl": file(legacyHeader, initScout, assistantMedium1, harnessCallSmall1),
+	}
+	got, err := omp.Report(sessions, usage.Period{From: nov2At("10:02:10.000")})
+	assert.NoError(t, err)
+	want := usage.SessionGroups{
+		ByKind: []usage.SessionGroupTotals{
+			{Name: "subagent", Sessions: 1, Requests: 1, Cost: 700_000},
+		},
+		ByAgent: []usage.SessionGroupTotals{
+			{Name: "CodeScout", Sessions: 1, Requests: 1, Cost: 700_000},
+		},
+		ByProject: []usage.SessionGroupTotals{
+			{Name: "shop", Sessions: 1, Requests: 1, Cost: 700_000},
+		},
+	}
+	assert.Equal(t, want, got.SessionGroups)
+}
+
 func TestReportNestedSessions(t *testing.T) {
 	const scoutPath = sessionDir + "Explore.jsonl"
 	reviewHeader := taskWithParent("s4", "/sessions/"+scoutPath)

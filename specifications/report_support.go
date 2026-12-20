@@ -105,6 +105,31 @@ var blogHarnessCallsOnly = []usage.HarnessCallTotals{
 	},
 }
 
+// Explore's work belongs to shop, but not to the main sessions' spend.
+var everySessionGroup = usage.SessionGroups{
+	ByKind: []usage.SessionGroupTotals{
+		{Name: "main", Sessions: 2, Requests: 9, Cost: 130_450_000},
+		{Name: "subagent", Sessions: 1, Requests: 2, Cost: 25_700_000},
+	},
+	ByAgent: []usage.SessionGroupTotals{
+		{Name: "explore", Sessions: 1, Requests: 2, Cost: 25_700_000},
+	},
+	ByProject: []usage.SessionGroupTotals{
+		{Name: "shop", Sessions: 2, Requests: 9, Cost: 105_550_000},
+		{Name: "blog", Sessions: 1, Requests: 2, Cost: 50_600_000},
+	},
+}
+
+var blogSessionGroupsOnly = usage.SessionGroups{
+	ByKind: []usage.SessionGroupTotals{
+		{Name: "main", Sessions: 1, Requests: 2, Cost: 50_600_000},
+	},
+	ByAgent: []usage.SessionGroupTotals{},
+	ByProject: []usage.SessionGroupTotals{
+		{Name: "blog", Sessions: 1, Requests: 2, Cost: 50_600_000},
+	},
+}
+
 const shopSessionID = "019a4b10-0000-7000-8000-000000000101"
 
 var blogSession = usage.SessionTotals{
