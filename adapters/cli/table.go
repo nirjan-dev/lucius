@@ -1,11 +1,13 @@
 package cli
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/nirjan-dev/lucius/domain/usage"
 )
@@ -43,6 +45,9 @@ func writeTable(w io.Writer, r usage.Report) error {
 		"",
 		"HARNESS CALLS",
 		harnessCallsTable(r.HarnessCalls),
+		"",
+		"SESSIONS",
+		sessionsTable(r.Sessions),
 	}
 	_, err := io.WriteString(w, strings.Join(sections, "\n")+"\n")
 	return err
@@ -122,6 +127,78 @@ func harnessCallRow(category, purpose string, requests int, promptTokens int64, 
 	return []string{category, purpose, groupDigits(int64(requests)), groupDigits(promptTokens), "$" + dollars(cost)}
 }
 
+func sessionsTable(sessions []usage.SessionTotals) string {
+	if len(sessions) == 0 {
+		return "No sessions in this period."
+	}
+	ids := sessionIDSuffixes(sessions)
+	rows := make([][]string, len(sessions)+1)
+	rows[0] = []string{"ID", "Parent", "Project", "Kind", "Agent", "Started UTC", "Requests", "Total tokens", "Cost"}
+	for i := range sessions {
+		t := &sessions[i]
+		s := &t.Session
+		parent, agent := "-", "-"
+		if s.Kind == usage.SubagentSessionKind {
+			parent = cmp.Or(ids[s.ParentID], "Unknown")
+			agent = cmp.Or(s.Agent, "Unknown")
+		}
+		rows[i+1] = []string{
+			ids[s.ID], parent, cmp.Or(s.Project, "Unknown"), string(s.Kind), agent,
+			s.StartedAt.UTC().Format(time.DateTime),
+			groupDigits(int64(t.Requests)),
+			groupDigits(t.TotalTokens),
+			"$" + dollars(t.Cost),
+		}
+	}
+	return alignedTable(rows)
+}
+
+// sessionIDSuffixes gives each distinct ID one label across both columns,
+// even when the parent has no row of its own.
+func sessionIDSuffixes(sessions []usage.SessionTotals) map[string]string {
+	labels := make(map[string]string, len(sessions))
+	for i := range sessions {
+		s := &sessions[i].Session
+		labels[s.ID] = ""
+		if s.ParentID != "" {
+			labels[s.ParentID] = ""
+		}
+	}
+	for id := range labels {
+		labels[id] = extendSuffix(id, "", 8)
+	}
+
+	// Extend only colliding labels. A full ID stays put while longer IDs
+	// sharing its suffix grow past it.
+	counts := make(map[string]int, len(labels))
+	for {
+		clear(counts)
+		for _, label := range labels {
+			counts[label]++
+		}
+		extended := false
+		for id, label := range labels {
+			if counts[label] > 1 && len(label) < len(id) {
+				labels[id] = extendSuffix(id, label, 1)
+				extended = true
+			}
+		}
+		if !extended {
+			return labels
+		}
+	}
+}
+
+// extendSuffix takes up to n more characters from the end of the remaining ID.
+func extendSuffix(id, suffix string, n int) string {
+	start := len(id) - len(suffix)
+	for ; start > 0 && n > 0; n-- {
+		_, size := utf8.DecodeLastRuneInString(id[:start])
+		start -= size
+	}
+	return id[start:]
+}
+
 // alignedTable lines up rows in columns two spaces apart: the first column
 // to the left, the others to the right. A short row leaves its last columns
 // empty, and no line ends in spaces.
@@ -132,7 +209,7 @@ func alignedTable(rows [][]string) string {
 			if i == len(widths) {
 				widths = append(widths, 0)
 			}
-			widths[i] = max(widths[i], len(cell))
+			widths[i] = max(widths[i], utf8.RuneCountInString(cell))
 		}
 	}
 	lines := make([]string, len(rows))

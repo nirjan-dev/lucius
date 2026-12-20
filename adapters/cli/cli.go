@@ -65,6 +65,19 @@ type reportOutput struct {
 	Period       periodOutput        `json:"period"`
 	Context      contextOutput       `json:"context"`
 	HarnessCalls []harnessCallOutput `json:"harness_calls"`
+	Sessions     []sessionOutput     `json:"sessions"`
+}
+
+type sessionOutput struct {
+	ID          string      `json:"id"`
+	ParentID    *string     `json:"parent_id"`
+	Project     string      `json:"project"`
+	Kind        string      `json:"kind"`
+	Agent       string      `json:"agent"`
+	StartedAt   time.Time   `json:"started_at"`
+	Requests    int         `json:"requests"`
+	TotalTokens int64       `json:"total_tokens"`
+	Cost        json.Number `json:"cost_usd"`
 }
 
 type harnessCallOutput struct {
@@ -142,6 +155,7 @@ func newReportOutput(r usage.Report) reportOutput {
 		Period:       periodOutput{From: r.Period.From, To: r.Period.To},
 		Context:      newContextOutput(r.Context),
 		HarnessCalls: make([]harnessCallOutput, len(r.HarnessCalls)),
+		Sessions:     make([]sessionOutput, len(r.Sessions)),
 	}
 	for _, m := range r.Models {
 		out.Models = append(out.Models, modelOutput{
@@ -158,6 +172,26 @@ func newReportOutput(r usage.Report) reportOutput {
 	}
 	for i, c := range r.HarnessCalls {
 		out.HarnessCalls[i] = newHarnessCallOutput(c)
+	}
+	for i := range r.Sessions {
+		out.Sessions[i] = newSessionOutput(&r.Sessions[i])
+	}
+	return out
+}
+
+func newSessionOutput(t *usage.SessionTotals) sessionOutput {
+	out := sessionOutput{
+		ID:          t.Session.ID,
+		Project:     t.Session.Project,
+		Kind:        string(t.Session.Kind),
+		Agent:       t.Session.Agent,
+		StartedAt:   t.Session.StartedAt.UTC(),
+		Requests:    t.Requests,
+		TotalTokens: t.TotalTokens,
+		Cost:        json.Number(dollars(t.Cost)),
+	}
+	if t.Session.ParentID != "" {
+		out.ParentID = &t.Session.ParentID
 	}
 	return out
 }

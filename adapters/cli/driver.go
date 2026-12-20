@@ -59,6 +59,39 @@ type reportJSON struct {
 		} `json:"compactions"`
 	} `json:"context"`
 	HarnessCalls []harnessCallJSON `json:"harness_calls"`
+	Sessions     []sessionJSON     `json:"sessions"`
+}
+
+type sessionJSON struct {
+	ID          string      `json:"id"`
+	ParentID    string      `json:"parent_id"` // null leaves the ID empty
+	Project     string      `json:"project"`
+	Kind        string      `json:"kind"`
+	Agent       string      `json:"agent"`
+	StartedAt   time.Time   `json:"started_at"`
+	Requests    int         `json:"requests"`
+	TotalTokens int64       `json:"total_tokens"`
+	Cost        json.Number `json:"cost_usd"`
+}
+
+func (s sessionJSON) totals() (usage.SessionTotals, error) {
+	cost, err := nanoUSD(s.Cost)
+	if err != nil {
+		return usage.SessionTotals{}, fmt.Errorf("cost_usd: %w", err)
+	}
+	return usage.SessionTotals{
+		Session: usage.Session{
+			ID:        s.ID,
+			ParentID:  s.ParentID,
+			Project:   s.Project,
+			Kind:      usage.SessionKind(s.Kind),
+			Agent:     s.Agent,
+			StartedAt: s.StartedAt,
+		},
+		Requests:    s.Requests,
+		TotalTokens: s.TotalTokens,
+		Cost:        cost,
+	}, nil
 }
 
 type harnessCallJSON struct {
@@ -217,6 +250,14 @@ func (d Driver) report(flags ...string) (usage.Report, error) {
 			return usage.Report{}, fmt.Errorf("decode lucius report: harness_calls[%d]: %w", i, err)
 		}
 		report.HarnessCalls[i] = totals
+	}
+	report.Sessions = make([]usage.SessionTotals, len(out.Sessions))
+	for i, s := range out.Sessions {
+		totals, err := s.totals()
+		if err != nil {
+			return usage.Report{}, fmt.Errorf("decode lucius report: sessions[%d]: %w", i, err)
+		}
+		report.Sessions[i] = totals
 	}
 	return report, nil
 }

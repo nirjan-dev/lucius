@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"math"
+	"path"
 	"strings"
 	"time"
 
@@ -19,11 +20,23 @@ import (
 type sessionEntry interface{ sessionEntry() }
 
 // sessionHeader is the line that starts a session (type "session").
-type sessionHeader struct{}
+type sessionHeader struct {
+	ID             string
+	CWD            string
+	ParentSession  string
+	ForkTrigger    string
+	ContinuationOf string
+}
+
+// sessionInit reads only the agent definition name from a session_init line.
+type sessionInit struct {
+	Agent string
+}
 
 // assistantReply is a request the session made (type "message", role
 // "assistant").
 type assistantReply struct {
+	ID      string
 	Message struct {
 		Provider        string
 		Model           string
@@ -34,6 +47,7 @@ type assistantReply struct {
 
 // harnessCall is a request omp made for itself (type "model_usage").
 type harnessCall struct {
+	ID       string
 	Purpose  string // a label omp writes, such as "title"
 	Provider string
 	Model    string
@@ -48,6 +62,7 @@ type compactionEntry struct {
 }
 
 func (sessionHeader) sessionEntry()   {}
+func (sessionInit) sessionEntry()     {}
 func (assistantReply) sessionEntry()  {}
 func (harnessCall) sessionEntry()     {}
 func (compactionEntry) sessionEntry() {}
@@ -70,7 +85,9 @@ func decodeEntry(line []byte) (entry sessionEntry, at time.Time, ok bool) {
 	}
 	switch {
 	case e.Type == "session":
-		return sessionHeader{}, e.Timestamp, true
+		entry, ok = decodeAs[sessionHeader](line)
+	case e.Type == "session_init":
+		entry, ok = decodeAs[sessionInit](line)
 	case e.Type == "message" && e.Message.Role == "assistant":
 		entry, ok = decodeAs[assistantReply](line)
 	case e.Type == "model_usage":
@@ -90,16 +107,44 @@ func decodeAs[T sessionEntry](line []byte) (sessionEntry, bool) {
 	return kind, true
 }
 
+// session takes its identity and start time from the header, not the file path.
+func (h sessionHeader) session(at time.Time) usage.Session {
+	project := path.Base(path.Clean(h.CWD))
+	if project == "." || project == "/" {
+		project = ""
+	}
+	kind := usage.MainSessionKind
+	if h.ForkTrigger == "task" {
+		kind = usage.SubagentSessionKind
+	}
+	return usage.Session{ID: h.ID, Project: project, Kind: kind, StartedAt: at.UTC()}
+}
+
+// A legacy parent link needs a session_init to establish delegation. Forks
+// and continuations can inherit an init without being subagents themselves.
+func (h sessionHeader) legacyParent() bool {
+	return h.ParentSession != "" && h.ForkTrigger == "" && h.ContinuationOf == ""
+}
+
+func (i sessionInit) applyTo(s *usage.Session, legacyParent bool) {
+	if legacyParent {
+		s.Kind = usage.SubagentSessionKind
+	}
+	if s.Kind == usage.SubagentSessionKind {
+		s.Agent = cmp.Or(s.Agent, i.Agent)
+	}
+}
+
 // request is the reply in domain terms, with its context composition.
-func (r assistantReply) request() usage.Request {
-	request := toRequest(r.Message.Provider, r.Message.Model, r.Message.Usage)
+func (r assistantReply) request(sessionID string) usage.Request {
+	request := toRequest(sessionID, r.ID, r.Message.Provider, r.Message.Model, r.Message.Usage)
 	request.Composition = r.Message.ContextSnapshot.composition()
 	return request
 }
 
 // request is the harness call in domain terms, with its purpose.
-func (c harnessCall) request() usage.Request {
-	request := toRequest(c.Provider, c.Model, c.Usage)
+func (c harnessCall) request(sessionID string) usage.Request {
+	request := toRequest(sessionID, c.ID, c.Provider, c.Model, c.Usage)
 	// An empty purpose on a Request means it wasn't a harness call.
 	request.Purpose = cmp.Or(c.Purpose, "(missing)")
 	return request
@@ -128,8 +173,10 @@ func (c compactionEntry) compaction() usage.Compaction {
 
 // toRequest builds a Request from the fields assistant replies and harness
 // calls share; they only differ in where those fields sit in the line.
-func toRequest(provider, model string, u entryUsage) usage.Request {
+func toRequest(sessionID, entryID, provider, model string, u entryUsage) usage.Request {
 	return usage.Request{
+		SessionID:  sessionID,
+		EntryID:    entryID,
 		Model:      provider + "/" + model,
 		Input:      u.Input,
 		Output:     u.Output,

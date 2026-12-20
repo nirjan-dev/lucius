@@ -15,76 +15,107 @@ import (
 // Report reads every omp session file under sessions and builds the report
 // from the requests and compactions in period.
 func Report(sessions fs.FS, period usage.Period) (usage.Report, error) {
-	sessionFiles, err := findSessionFiles(sessions)
+	entries, err := ReadSessions(sessions, period)
 	if err != nil {
 		return usage.Report{}, err
 	}
-
-	var requests []usage.Request
-	var compactions []usage.Compaction
-	for _, file := range sessionFiles {
-		fileRequests, fileCompactions, err := readSessionFile(sessions, file, period)
-		if err != nil {
-			return usage.Report{}, err
-		}
-		requests = append(requests, fileRequests...)
-		compactions = append(compactions, fileCompactions...)
-	}
-
 	return usage.Report{
-		Models:       usage.Totals(requests),
+		Models:       usage.Totals(entries.Requests),
 		Period:       period,
-		Context:      usage.ContextOf(requests, compactions),
-		HarnessCalls: usage.HarnessCallsOf(requests, categoryOf),
+		Context:      usage.ContextOf(entries.Requests, entries.Compactions),
+		HarnessCalls: usage.HarnessCallsOf(entries.Requests, categoryOf),
+		Sessions:     usage.SessionsOf(entries.Sessions, entries.Requests),
 	}, nil
 }
 
-// readSessionFile returns what one session file recorded in period after its
-// session header: its requests (assistant messages and harness calls) and its
-// compactions.
-func readSessionFile(sessions fs.FS, file string, period usage.Period) (requests []usage.Request, compactions []usage.Compaction, err error) {
+// Entries holds session metadata and the requests and compactions recorded
+// during the report period.
+type Entries struct {
+	Sessions    []usage.Session
+	Requests    []usage.Request
+	Compactions []usage.Compaction
+}
+
+// ReadSessions reads the omp files under sessions. The period filters requests
+// and compactions by entry time, not sessions by start time. Session IDs must
+// be unique so each request belongs to exactly one session.
+func ReadSessions(sessions fs.FS, period usage.Period) (Entries, error) {
+	files, err := findSessionFiles(sessions)
+	if err != nil {
+		return Entries{}, err
+	}
+
+	var entries Entries
+	sources := make(map[string]sessionSource)
+	for _, file := range files {
+		if err := entries.readSessionFile(sessions, file, period, sources); err != nil {
+			return Entries{}, err
+		}
+	}
+	resolveParents(entries.Sessions, sources)
+	return entries, nil
+}
+
+func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usage.Period, sources map[string]sessionSource) (err error) {
 	openedFile, err := sessions.Open(file)
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
 	defer func() { err = errors.Join(err, openedFile.Close()) }()
 
 	reader := bufio.NewReader(openedFile)
-	var seenHeader bool
+	var session *usage.Session
+	var legacyParent bool
 	for {
 		readLine, err := reader.ReadBytes('\n')
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
-			return nil, nil, fmt.Errorf("omp: read %s: %w", file, err)
+			return fmt.Errorf("omp: read %s: %w", file, err)
 		}
 
 		entry, at, ok := decodeEntry(readLine)
 		if !ok {
 			continue
 		}
-		if _, isHeader := entry.(sessionHeader); isHeader {
-			seenHeader = true
-			continue
-		}
-		// Nothing counts before the session header or outside the period.
-		if !seenHeader || !isWithinPeriod(at, period) {
-			continue
-		}
 
+		// Only requests and compactions are filtered by period. A session's
+		// identity can be recorded long before its first request in the period.
+		count := session != nil && isWithinPeriod(at, period)
 		switch e := entry.(type) {
-		case sessionHeader: // read above
+		case sessionHeader:
+			session = nil
+			if e.ID == "" {
+				continue
+			}
+			if _, seen := sources[e.ID]; seen {
+				return fmt.Errorf("omp: duplicate session ID %q", e.ID)
+			}
+			sources[e.ID] = sessionSource{file: file, parent: e.ParentSession}
+			entries.Sessions = append(entries.Sessions, e.session(at))
+			session = &entries.Sessions[len(entries.Sessions)-1]
+			legacyParent = e.legacyParent()
+		case sessionInit:
+			if session != nil {
+				e.applyTo(session, legacyParent)
+			}
 		case assistantReply:
-			requests = append(requests, e.request())
+			if count {
+				entries.Requests = append(entries.Requests, e.request(session.ID))
+			}
 		case harnessCall:
-			requests = append(requests, e.request())
+			if count {
+				entries.Requests = append(entries.Requests, e.request(session.ID))
+			}
 		case compactionEntry:
-			compactions = append(compactions, e.compaction())
+			if count {
+				entries.Compactions = append(entries.Compactions, e.compaction())
+			}
 		}
 	}
 
-	return requests, compactions, nil
+	return nil
 }
 
 // isWithinPeriod reports whether timestamp falls in period: at or after From,

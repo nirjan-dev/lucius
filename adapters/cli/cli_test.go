@@ -20,7 +20,7 @@ const emptyContextJSON = `"context":{"tool_definitions":{"tokens":0,"share_bps":
 
 // emptyModelsCLIOutput is what report prints when the built report has no
 // models and covers all time.
-const emptyModelsCLIOutput = `{"models":[],"period":{"from":null,"to":null},` + emptyContextJSON + `,"harness_calls":[]}` + "\n"
+const emptyModelsCLIOutput = `{"models":[],"period":{"from":null,"to":null},` + emptyContextJSON + `,"harness_calls":[],"sessions":[]}` + "\n"
 
 func TestReport(t *testing.T) {
 	dir := t.TempDir()
@@ -155,7 +155,7 @@ func TestReportPrintsTheBuiltReport(t *testing.T) {
 	assert.NoError(t, err)
 
 	assert.Equal(t,
-		`{"models":[{"model":"acme/large-1","requests":1,"input_tokens":1000,"output_tokens":0,"cache_read_tokens":0,"cache_write_tokens":0,"total_tokens":1000,"cost_usd":0.09965,"cache_hit_rate_bps":5679}],"period":{"from":null,"to":null},`+emptyContextJSON+`,"harness_calls":[]}`+"\n",
+		`{"models":[{"model":"acme/large-1","requests":1,"input_tokens":1000,"output_tokens":0,"cache_read_tokens":0,"cache_write_tokens":0,"total_tokens":1000,"cost_usd":0.09965,"cache_hit_rate_bps":5679}],"period":{"from":null,"to":null},`+emptyContextJSON+`,"harness_calls":[],"sessions":[]}`+"\n",
 		out.String())
 }
 
@@ -185,6 +185,36 @@ func TestReportPrintsHarnessCalls(t *testing.T) {
 		`{"purpose":"find","requests":1,"prompt_tokens":300,"cost_usd":0.000000001}]},` +
 		`{"category":"unknown","requests":1,"prompt_tokens":40,"cost_usd":0,"purposes":[` +
 		`{"purpose":"(missing)","requests":1,"prompt_tokens":40,"cost_usd":0}]}]`
+	assert.Contains(t, out.String(), want)
+}
+
+func TestReportPrintsSessions(t *testing.T) {
+	start := time.Date(2026, time.November, 2, 11, 0, 0, 0, time.FixedZone("UTC+1", 3600))
+	stub := &StubReportBuilder{Report: usage.Report{Sessions: []usage.SessionTotals{
+		{
+			Session:  usage.Session{ID: "main-00000001", Project: "shop", Kind: usage.MainSessionKind, StartedAt: start},
+			Requests: 2, TotalTokens: 5270, Cost: 8_012_500,
+		},
+		{
+			Session: usage.Session{
+				ID: "scout-00000002", ParentID: "main-00000001", Project: "shop",
+				Kind: usage.SubagentSessionKind, Agent: "CodeScout", StartedAt: start.Add(1250 * time.Millisecond),
+			},
+			Requests: 1, TotalTokens: 40, Cost: 1,
+		},
+		{
+			Session:  usage.Session{ID: "s3", Kind: usage.SubagentSessionKind, StartedAt: start.Add(time.Minute)},
+			Requests: 1,
+		},
+	}}}
+	var out bytes.Buffer
+	app := cli.App{Out: &out, BuildReport: stub.BuildReport}
+
+	assert.NoError(t, app.Run([]string{"report", "--local", t.TempDir(), "--format", "json"}))
+	const want = `"sessions":[` +
+		`{"id":"main-00000001","parent_id":null,"project":"shop","kind":"main","agent":"","started_at":"2026-11-02T10:00:00Z","requests":2,"total_tokens":5270,"cost_usd":0.0080125},` +
+		`{"id":"scout-00000002","parent_id":"main-00000001","project":"shop","kind":"subagent","agent":"CodeScout","started_at":"2026-11-02T10:00:01.25Z","requests":1,"total_tokens":40,"cost_usd":0.000000001},` +
+		`{"id":"s3","parent_id":null,"project":"","kind":"subagent","agent":"","started_at":"2026-11-02T10:01:00Z","requests":1,"total_tokens":0,"cost_usd":0}]`
 	assert.Contains(t, out.String(), want)
 }
 
@@ -255,7 +285,7 @@ func TestReportPrintsATable(t *testing.T) {
 		want   string
 	}{
 		{
-			name: "a report with models, context, size bands, a compaction and harness calls",
+			name: "a report with models, context, size bands, a compaction, harness calls and sessions",
 			report: usage.Report{
 				Period: usage.Period{From: &from, To: &to},
 				Models: []usage.ModelTotals{
@@ -287,6 +317,22 @@ func TestReportPrintsATable(t *testing.T) {
 						Purposes: []usage.PurposeTotals{
 							{Purpose: "web-search", Requests: 1, PromptTokens: 50_000, Cost: 4_800_000},
 						},
+					},
+				},
+				Sessions: []usage.SessionTotals{
+					{
+						Session: usage.Session{
+							ID: "00000101", Project: "shop", Kind: usage.MainSessionKind,
+							StartedAt: time.Date(2026, time.December, 15, 10, 15, 47, 750_000_000, time.FixedZone("UTC+1", 3600)),
+						},
+						Requests: 5, TotalTokens: 1_252_912, Cost: 1_234_500_000,
+					},
+					{
+						Session: usage.Session{
+							ID: "00000102", ParentID: "00000101", Project: "shop",
+							Kind: usage.SubagentSessionKind, Agent: "explore", StartedAt: from.Add(2 * time.Minute),
+						},
+						Requests: 1, TotalTokens: 620, Cost: 700_000,
 					},
 				},
 			},
@@ -322,6 +368,11 @@ feature        recap         1      1,100,000            $1
                Total         2      1,200,000  $1.234567891
 tool      web-search         1         50,000       $0.0048
                Total         1         50,000       $0.0048
+
+SESSIONS
+ID          Parent  Project      Kind    Agent          Started UTC  Requests  Total tokens     Cost
+00000101         -     shop      main        -  2026-12-15 09:15:47         5     1,252,912  $1.2345
+00000102  00000101     shop  subagent  explore  2026-12-15 09:32:00         1           620  $0.0007
 `,
 		},
 		{
@@ -352,6 +403,9 @@ Compactions: 0
 
 HARNESS CALLS
 No harness calls in this period.
+
+SESSIONS
+No sessions in this period.
 `,
 		},
 	}
@@ -365,6 +419,92 @@ No harness calls in this period.
 			assert.Equal(t, strings.TrimPrefix(tc.want, "\n"), out.String())
 		})
 	}
+}
+
+func TestReportTableUsesShortestUniqueSessionIDSuffixes(t *testing.T) {
+	start := time.Date(2026, time.November, 2, 10, 0, 0, 0, time.UTC)
+	// Only the first and the absent parent need ten characters. Two
+	// references to the first session must not cause another collision.
+	// Both the initial cut and the extension must preserve whole characters.
+	const parent = "main-ÄA12345678"
+	sessions := []usage.SessionTotals{
+		{
+			Session:  usage.Session{ID: parent, Project: "shop", Kind: usage.MainSessionKind, StartedAt: start},
+			Requests: 4, TotalTokens: 4000, Cost: 4_000_000_000,
+		},
+		{
+			Session: usage.Session{
+				ID: "job-Z12345678", ParentID: parent, Project: "shop",
+				Kind: usage.SubagentSessionKind, Agent: "review", StartedAt: start.Add(time.Minute),
+			},
+			Requests: 3, TotalTokens: 3000, Cost: 3_000_000_000,
+		},
+		{
+			Session: usage.Session{
+				ID: "job-é7654321", ParentID: "absent-BA12345678", Project: "shop",
+				Kind: usage.SubagentSessionKind, Agent: "explore", StartedAt: start.Add(2 * time.Minute),
+			},
+			Requests: 2, TotalTokens: 2000, Cost: 2_000_000_000,
+		},
+		{
+			Session: usage.Session{
+				ID: "12345678", ParentID: parent, Project: "shop",
+				Kind: usage.SubagentSessionKind, Agent: "check", StartedAt: start.Add(3 * time.Minute),
+			},
+			Requests: 1, TotalTokens: 1000, Cost: 1_000_000_000,
+		},
+	}
+	assertSessionsTable(t, sessions, `
+SESSIONS
+ID              Parent  Project      Kind    Agent          Started UTC  Requests  Total tokens  Cost
+ÄA12345678           -     shop      main        -  2026-11-02 10:00:00         4         4,000    $4
+Z12345678   ÄA12345678     shop  subagent   review  2026-11-02 10:01:00         3         3,000    $3
+é7654321    BA12345678     shop  subagent  explore  2026-11-02 10:02:00         2         2,000    $2
+12345678    ÄA12345678     shop  subagent    check  2026-11-02 10:03:00         1         1,000    $1
+`)
+}
+
+func TestReportTableDistinguishesMissingSessionDetailsFromInapplicableOnes(t *testing.T) {
+	start := time.Date(2026, time.November, 2, 10, 0, 0, 0, time.UTC)
+	sessions := []usage.SessionTotals{
+		{
+			Session:  usage.Session{ID: "s1", Kind: usage.MainSessionKind, StartedAt: start},
+			Requests: 1234, TotalTokens: 4321, Cost: 1_234_567_891,
+		},
+		{
+			Session: usage.Session{
+				ID: "s2", Project: "shop", Kind: usage.SubagentSessionKind,
+				Agent: "review", StartedAt: start.Add(time.Minute),
+			},
+			Requests: 1, TotalTokens: 120, Cost: 100_000,
+		},
+		{
+			Session: usage.Session{
+				ID: "s3", ParentID: "s1", Project: "shop", Kind: usage.SubagentSessionKind,
+				StartedAt: start.Add(2 * time.Minute),
+			},
+			Requests: 1,
+		},
+	}
+	assertSessionsTable(t, sessions, `
+SESSIONS
+ID   Parent  Project      Kind    Agent          Started UTC  Requests  Total tokens          Cost
+s1        -  Unknown      main        -  2026-11-02 10:00:00     1,234         4,321  $1.234567891
+s2  Unknown     shop  subagent   review  2026-11-02 10:01:00         1           120       $0.0001
+s3       s1     shop  subagent  Unknown  2026-11-02 10:02:00         1             0            $0
+`)
+}
+
+func assertSessionsTable(t *testing.T, sessions []usage.SessionTotals, want string) {
+	t.Helper()
+	stub := &StubReportBuilder{Report: usage.Report{Sessions: sessions}}
+	var out bytes.Buffer
+	app := cli.App{Out: &out, BuildReport: stub.BuildReport}
+	assert.NoError(t, app.Run([]string{"report", "--local", t.TempDir(), "--format", "table"}))
+	report := out.String()
+	start := strings.Index(report, "\nSESSIONS\n")
+	assert.True(t, start >= 0, "missing SESSIONS section")
+	assert.Equal(t, want, report[start:])
 }
 
 func TestReportTableGroupsNegativeTokens(t *testing.T) {

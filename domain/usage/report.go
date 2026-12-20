@@ -33,6 +33,7 @@ type Report struct {
 	Period       Period
 	Context      ContextTotals
 	HarnessCalls []HarnessCallTotals
+	Sessions     []SessionTotals
 }
 
 // Period is the span of time a report covers: requests that finished at or

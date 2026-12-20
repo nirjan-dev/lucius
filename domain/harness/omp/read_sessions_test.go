@@ -1,0 +1,96 @@
+package omp_test
+
+import (
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/alecthomas/assert/v2"
+	"github.com/nirjan-dev/lucius/domain/harness/omp"
+	"github.com/nirjan-dev/lucius/domain/usage"
+)
+
+func TestReadSessions(t *testing.T) {
+	cases := []struct {
+		name            string
+		reply, call     string
+		replyID, callID string
+	}{
+		{"each request has its own entry ID", assistantLarge1, harnessCallSmall1, "e4", "e9"},
+		{"missing entry IDs do not lose spend", assistantWithoutID, harnessCallWithoutID, "", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// The file was moved. Its name and directory describe s2 in blog,
+			// but the header, written before the period, identifies s1 in shop.
+			sessions := fstest.MapFS{secondSessionPath: file(header1, tc.reply, tc.call)}
+			got, err := omp.ReadSessions(sessions, usage.Period{From: nov2At("10:00:15.000")})
+			assert.NoError(t, err)
+
+			assert.Equal(t, []usage.Session{
+				{
+					ID: "s1", Project: "shop", Kind: usage.MainSessionKind,
+					StartedAt: time.Date(2026, time.November, 2, 10, 0, 0, 0, time.UTC),
+				},
+			}, got.Sessions)
+			assert.Equal(t, []usage.Request{
+				{
+					SessionID: "s1", EntryID: tc.replyID, Model: "acme/large-1",
+					Input: 1000, Output: 200, CacheRead: 3000, CacheWrite: 400, Cost: 14_000_000,
+				},
+				{
+					SessionID: "s1", EntryID: tc.callID, Model: "acme/small-1", Purpose: "title",
+					Input: 600, Output: 20, Cost: 700_000,
+				},
+			}, got.Requests)
+		})
+	}
+}
+
+func TestReadSessionsKindAndAgent(t *testing.T) {
+	cases := []struct {
+		name    string
+		session *fstest.MapFile
+		kind    usage.SessionKind
+		agent   string
+	}{
+		{"task without an init is still a subagent", file(taskHeader), usage.SubagentSessionKind, ""},
+		{"task keeps the agent definition's spelling", file(taskHeader, initScout), usage.SubagentSessionKind, "CodeScout"},
+		{"legacy link and unnamed init establish delegation", file(legacyHeader, initUnnamed), usage.SubagentSessionKind, ""},
+		{"first nonempty agent wins", file(legacyHeader, initUnnamed, initScout, initReviewer), usage.SubagentSessionKind, "CodeScout"},
+		{"legacy link alone is not delegation", file(legacyHeader), usage.MainSessionKind, ""},
+		{"init alone is not delegation", file(header1, initScout), usage.MainSessionKind, ""},
+		{"init before the header is ignored", file(initScout, legacyHeader), usage.MainSessionKind, ""},
+		{"fork with inherited init is independent", file(forkHeader, initScout), usage.MainSessionKind, ""},
+		{"retry with inherited init is independent", file(retryHeader, initScout), usage.MainSessionKind, ""},
+		{"continuation with inherited init is independent", file(continuationHeader, initScout), usage.MainSessionKind, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Session metadata is needed even when it all predates the period.
+			sessions := fstest.MapFS{sessionDir + "Explore.jsonl": tc.session}
+			got, err := omp.ReadSessions(sessions, usage.Period{From: nov2At("10:00:15.000")})
+			assert.NoError(t, err)
+			assert.Equal(t, 1, len(got.Sessions))
+			assert.Equal(t, tc.kind, got.Sessions[0].Kind)
+			assert.Equal(t, tc.agent, got.Sessions[0].Agent)
+		})
+	}
+}
+
+func TestReadSessionsSkipsAHeaderWithoutID(t *testing.T) {
+	sessions := fstest.MapFS{mainSessionPath: file(headerWithoutID, assistantLarge1, harnessCallSmall1, compaction1)}
+	got, err := omp.ReadSessions(sessions, usage.Period{})
+	assert.NoError(t, err)
+	assert.Equal(t, omp.Entries{}, got)
+}
+
+func TestReadSessionsRejectsDuplicateSessionIDs(t *testing.T) {
+	sessions := fstest.MapFS{
+		mainSessionPath:   file(header1, assistantLarge1),
+		secondSessionPath: file(header1, harnessCallSmall1),
+	}
+	_, err := omp.ReadSessions(sessions, usage.Period{})
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), `duplicate session ID "s1"`)
+}

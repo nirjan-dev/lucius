@@ -20,9 +20,15 @@ _Avoid_: client, collector, device
 One conversation in a **Harness**, from start to exit, identified by the harness's own session id.
 _Avoid_: run, conversation, thread
 
+**Main session**:
+A **Session** started independently of delegated work.
+
 **Subagent session**:
 A **Session** started by another **Session** to do delegated work, linked to its parent.
 _Avoid_: child, task
+
+**Agent definition**:
+The named configuration a **Harness** uses to perform delegated work in a **Subagent session**.
 
 **Project**:
 The working directory a **Session** ran in.
@@ -35,6 +41,9 @@ _Avoid_: turn, message, call
 **Harness call**:
 A **Request** the **Harness** makes for itself rather than as a turn of the **Session**, labelled with its purpose and a category: feature (next-prompt prediction, recaps, titles, progress probes), tool (a tool's own model call, such as web search), maintenance (**Compaction**) or unknown (a missing or unrecognised purpose).
 _Avoid_: helper call, background call, side call, oneshot, model usage
+
+**Own cost**:
+The cost of a **Session**'s **Requests**, including **Harness calls** but excluding work done in **Subagent sessions** on its behalf.
 
 **Tool call**:
 One use of a tool by the model inside a **Session**, with whether it failed and how much output it returned.
