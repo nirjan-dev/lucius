@@ -115,10 +115,12 @@ var blogSession = usage.SessionTotals{
 		StartedAt: time.Date(2026, time.November, 3, 9, 0, 0, 0, time.UTC),
 	},
 	Requests: 2, TotalTokens: 7120, Cost: 50_600_000,
+	CostIncludingSubagents: 50_600_000,
 }
 
-// Sessions are ordered by their own cost. Shop's main session includes its
-// aborted request and both harness calls, but not the explore subagent's work.
+// Sessions are ordered by their own cost. Shop's main session counts its
+// aborted request and both harness calls. Only its cost including subagents
+// also counts the explore subagent's work.
 var everySession = []usage.SessionTotals{
 	{
 		Session: usage.Session{
@@ -128,6 +130,7 @@ var everySession = []usage.SessionTotals{
 			StartedAt: time.Date(2026, time.November, 2, 10, 0, 0, 0, time.UTC),
 		},
 		Requests: 7, TotalTokens: 32170, Cost: 79_850_000,
+		CostIncludingSubagents: 105_550_000,
 	},
 	blogSession,
 	{
@@ -140,6 +143,7 @@ var everySession = []usage.SessionTotals{
 			StartedAt: time.Date(2026, time.November, 2, 10, 1, 21, 0, time.UTC),
 		},
 		Requests: 2, TotalTokens: 14150, Cost: 25_700_000,
+		CostIncludingSubagents: 25_700_000,
 	},
 }
 

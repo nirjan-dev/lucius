@@ -45,6 +45,9 @@ _Avoid_: helper call, background call, side call, oneshot, model usage
 **Own cost**:
 The cost of a **Session**'s **Requests**, including **Harness calls** but excluding work done in **Subagent sessions** on its behalf.
 
+**Cost including subagents**:
+The **Own cost** of a **Session** plus the **Own cost** of every **Subagent session** descended from it.
+
 **Tool call**:
 One use of a tool by the model inside a **Session**, with whether it failed and how much output it returned.
 _Avoid_: tool use, function call, action

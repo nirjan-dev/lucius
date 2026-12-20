@@ -133,7 +133,7 @@ func sessionsTable(sessions []usage.SessionTotals) string {
 	}
 	ids := sessionIDSuffixes(sessions)
 	rows := make([][]string, len(sessions)+1)
-	rows[0] = []string{"ID", "Parent", "Project", "Kind", "Agent", "Started UTC", "Requests", "Total tokens", "Cost"}
+	rows[0] = []string{"ID", "Parent", "Project", "Kind", "Agent", "Started UTC", "Requests", "Total tokens", "Cost", "Including subagents"}
 	for i := range sessions {
 		t := &sessions[i]
 		s := &t.Session
@@ -142,12 +142,17 @@ func sessionsTable(sessions []usage.SessionTotals) string {
 			parent = cmp.Or(ids[s.ParentID], "Unknown")
 			agent = cmp.Or(s.Agent, "Unknown")
 		}
+		cost := "$" + dollars(t.Cost)
+		including := cost
+		if t.CostIncludingSubagents != t.Cost {
+			including = "$" + dollars(t.CostIncludingSubagents)
+		}
 		rows[i+1] = []string{
 			ids[s.ID], parent, cmp.Or(s.Project, "Unknown"), string(s.Kind), agent,
 			s.StartedAt.UTC().Format(time.DateTime),
 			groupDigits(int64(t.Requests)),
 			groupDigits(t.TotalTokens),
-			"$" + dollars(t.Cost),
+			cost, including,
 		}
 	}
 	return alignedTable(rows)

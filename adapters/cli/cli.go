@@ -69,15 +69,16 @@ type reportOutput struct {
 }
 
 type sessionOutput struct {
-	ID          string      `json:"id"`
-	ParentID    *string     `json:"parent_id"`
-	Project     string      `json:"project"`
-	Kind        string      `json:"kind"`
-	Agent       string      `json:"agent"`
-	StartedAt   time.Time   `json:"started_at"`
-	Requests    int         `json:"requests"`
-	TotalTokens int64       `json:"total_tokens"`
-	Cost        json.Number `json:"cost_usd"`
+	ID                     string      `json:"id"`
+	ParentID               *string     `json:"parent_id"`
+	Project                string      `json:"project"`
+	Kind                   string      `json:"kind"`
+	Agent                  string      `json:"agent"`
+	StartedAt              time.Time   `json:"started_at"`
+	Requests               int         `json:"requests"`
+	TotalTokens            int64       `json:"total_tokens"`
+	Cost                   json.Number `json:"cost_usd"`
+	CostIncludingSubagents json.Number `json:"cost_including_subagents_usd"`
 }
 
 type harnessCallOutput struct {
@@ -181,14 +182,15 @@ func newReportOutput(r usage.Report) reportOutput {
 
 func newSessionOutput(t *usage.SessionTotals) sessionOutput {
 	out := sessionOutput{
-		ID:          t.Session.ID,
-		Project:     t.Session.Project,
-		Kind:        string(t.Session.Kind),
-		Agent:       t.Session.Agent,
-		StartedAt:   t.Session.StartedAt.UTC(),
-		Requests:    t.Requests,
-		TotalTokens: t.TotalTokens,
-		Cost:        json.Number(dollars(t.Cost)),
+		ID:                     t.Session.ID,
+		Project:                t.Session.Project,
+		Kind:                   string(t.Session.Kind),
+		Agent:                  t.Session.Agent,
+		StartedAt:              t.Session.StartedAt.UTC(),
+		Requests:               t.Requests,
+		TotalTokens:            t.TotalTokens,
+		Cost:                   json.Number(dollars(t.Cost)),
+		CostIncludingSubagents: json.Number(dollars(t.CostIncludingSubagents)),
 	}
 	if t.Session.ParentID != "" {
 		out.ParentID = &t.Session.ParentID

@@ -33,7 +33,7 @@ const (
 
 	initUnnamed  = `{"type":"session_init","id":"i1","timestamp":"2026-11-02T10:00:02.000Z","modelRole":"smol"}`
 	initScout    = `{"type":"session_init","id":"i2","timestamp":"2026-11-02T10:00:03.000Z","agent":"CodeScout","modelRole":"smol"}`
-	initReviewer = `{"type":"session_init","id":"i3","timestamp":"2026-11-02T10:00:04.000Z","agent":"reviewer"}`
+	initReviewer = `{"type":"session_init","id":"i3","timestamp":"2026-11-02T10:00:06.000Z","agent":"reviewer"}`
 )
 
 // taskWithParent is a subagent header. omp can record the parent by ID or

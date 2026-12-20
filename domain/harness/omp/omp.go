@@ -19,12 +19,16 @@ func Report(sessions fs.FS, period usage.Period) (usage.Report, error) {
 	if err != nil {
 		return usage.Report{}, err
 	}
+	rows, err := usage.SessionsOf(entries.Sessions, entries.Requests)
+	if err != nil {
+		return usage.Report{}, err
+	}
 	return usage.Report{
 		Models:       usage.Totals(entries.Requests),
 		Period:       period,
 		Context:      usage.ContextOf(entries.Requests, entries.Compactions),
 		HarnessCalls: usage.HarnessCallsOf(entries.Requests, categoryOf),
-		Sessions:     usage.SessionsOf(entries.Sessions, entries.Requests),
+		Sessions:     rows,
 	}, nil
 }
 

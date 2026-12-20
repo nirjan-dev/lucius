@@ -193,14 +193,14 @@ func TestReportPrintsSessions(t *testing.T) {
 	stub := &StubReportBuilder{Report: usage.Report{Sessions: []usage.SessionTotals{
 		{
 			Session:  usage.Session{ID: "main-00000001", Project: "shop", Kind: usage.MainSessionKind, StartedAt: start},
-			Requests: 2, TotalTokens: 5270, Cost: 8_012_500,
+			Requests: 2, TotalTokens: 5270, Cost: 8_012_500, CostIncludingSubagents: 8_012_501,
 		},
 		{
 			Session: usage.Session{
 				ID: "scout-00000002", ParentID: "main-00000001", Project: "shop",
 				Kind: usage.SubagentSessionKind, Agent: "CodeScout", StartedAt: start.Add(1250 * time.Millisecond),
 			},
-			Requests: 1, TotalTokens: 40, Cost: 1,
+			Requests: 1, TotalTokens: 40, Cost: 1, CostIncludingSubagents: 1,
 		},
 		{
 			Session:  usage.Session{ID: "s3", Kind: usage.SubagentSessionKind, StartedAt: start.Add(time.Minute)},
@@ -212,9 +212,9 @@ func TestReportPrintsSessions(t *testing.T) {
 
 	assert.NoError(t, app.Run([]string{"report", "--local", t.TempDir(), "--format", "json"}))
 	const want = `"sessions":[` +
-		`{"id":"main-00000001","parent_id":null,"project":"shop","kind":"main","agent":"","started_at":"2026-11-02T10:00:00Z","requests":2,"total_tokens":5270,"cost_usd":0.0080125},` +
-		`{"id":"scout-00000002","parent_id":"main-00000001","project":"shop","kind":"subagent","agent":"CodeScout","started_at":"2026-11-02T10:00:01.25Z","requests":1,"total_tokens":40,"cost_usd":0.000000001},` +
-		`{"id":"s3","parent_id":null,"project":"","kind":"subagent","agent":"","started_at":"2026-11-02T10:01:00Z","requests":1,"total_tokens":0,"cost_usd":0}]`
+		`{"id":"main-00000001","parent_id":null,"project":"shop","kind":"main","agent":"","started_at":"2026-11-02T10:00:00Z","requests":2,"total_tokens":5270,"cost_usd":0.0080125,"cost_including_subagents_usd":0.008012501},` +
+		`{"id":"scout-00000002","parent_id":"main-00000001","project":"shop","kind":"subagent","agent":"CodeScout","started_at":"2026-11-02T10:00:01.25Z","requests":1,"total_tokens":40,"cost_usd":0.000000001,"cost_including_subagents_usd":0.000000001},` +
+		`{"id":"s3","parent_id":null,"project":"","kind":"subagent","agent":"","started_at":"2026-11-02T10:01:00Z","requests":1,"total_tokens":0,"cost_usd":0,"cost_including_subagents_usd":0}]`
 	assert.Contains(t, out.String(), want)
 }
 
@@ -319,20 +319,21 @@ func TestReportPrintsATable(t *testing.T) {
 						},
 					},
 				},
+				// Explore comes first by own cost, even though its parent spent more including subagents.
 				Sessions: []usage.SessionTotals{
-					{
-						Session: usage.Session{
-							ID: "00000101", Project: "shop", Kind: usage.MainSessionKind,
-							StartedAt: time.Date(2026, time.December, 15, 10, 15, 47, 750_000_000, time.FixedZone("UTC+1", 3600)),
-						},
-						Requests: 5, TotalTokens: 1_252_912, Cost: 1_234_500_000,
-					},
 					{
 						Session: usage.Session{
 							ID: "00000102", ParentID: "00000101", Project: "shop",
 							Kind: usage.SubagentSessionKind, Agent: "explore", StartedAt: from.Add(2 * time.Minute),
 						},
-						Requests: 1, TotalTokens: 620, Cost: 700_000,
+						Requests: 5, TotalTokens: 1_252_912, Cost: 1_234_500_000, CostIncludingSubagents: 1_234_500_000,
+					},
+					{
+						Session: usage.Session{
+							ID: "00000101", Project: "shop", Kind: usage.MainSessionKind,
+							StartedAt: time.Date(2026, time.December, 15, 10, 15, 47, 750_000_000, time.FixedZone("UTC+1", 3600)),
+						},
+						Requests: 1, TotalTokens: 620, Cost: 700_000, CostIncludingSubagents: 1_235_200_000,
 					},
 				},
 			},
@@ -370,9 +371,9 @@ tool      web-search         1         50,000       $0.0048
                Total         1         50,000       $0.0048
 
 SESSIONS
-ID          Parent  Project      Kind    Agent          Started UTC  Requests  Total tokens     Cost
-00000101         -     shop      main        -  2026-12-15 09:15:47         5     1,252,912  $1.2345
-00000102  00000101     shop  subagent  explore  2026-12-15 09:32:00         1           620  $0.0007
+ID          Parent  Project      Kind    Agent          Started UTC  Requests  Total tokens     Cost  Including subagents
+00000102  00000101     shop  subagent  explore  2026-12-15 09:32:00         5     1,252,912  $1.2345              $1.2345
+00000101         -     shop      main        -  2026-12-15 09:15:47         1           620  $0.0007              $1.2352
 `,
 		},
 		{
@@ -430,37 +431,37 @@ func TestReportTableUsesShortestUniqueSessionIDSuffixes(t *testing.T) {
 	sessions := []usage.SessionTotals{
 		{
 			Session:  usage.Session{ID: parent, Project: "shop", Kind: usage.MainSessionKind, StartedAt: start},
-			Requests: 4, TotalTokens: 4000, Cost: 4_000_000_000,
+			Requests: 4, TotalTokens: 4000, Cost: 4_000_000_000, CostIncludingSubagents: 8_000_000_000,
 		},
 		{
 			Session: usage.Session{
 				ID: "job-Z12345678", ParentID: parent, Project: "shop",
 				Kind: usage.SubagentSessionKind, Agent: "review", StartedAt: start.Add(time.Minute),
 			},
-			Requests: 3, TotalTokens: 3000, Cost: 3_000_000_000,
+			Requests: 3, TotalTokens: 3000, Cost: 3_000_000_000, CostIncludingSubagents: 3_000_000_000,
 		},
 		{
 			Session: usage.Session{
 				ID: "job-é7654321", ParentID: "absent-BA12345678", Project: "shop",
 				Kind: usage.SubagentSessionKind, Agent: "explore", StartedAt: start.Add(2 * time.Minute),
 			},
-			Requests: 2, TotalTokens: 2000, Cost: 2_000_000_000,
+			Requests: 2, TotalTokens: 2000, Cost: 2_000_000_000, CostIncludingSubagents: 2_000_000_000,
 		},
 		{
 			Session: usage.Session{
 				ID: "12345678", ParentID: parent, Project: "shop",
 				Kind: usage.SubagentSessionKind, Agent: "check", StartedAt: start.Add(3 * time.Minute),
 			},
-			Requests: 1, TotalTokens: 1000, Cost: 1_000_000_000,
+			Requests: 1, TotalTokens: 1000, Cost: 1_000_000_000, CostIncludingSubagents: 1_000_000_000,
 		},
 	}
 	assertSessionsTable(t, sessions, `
 SESSIONS
-ID              Parent  Project      Kind    Agent          Started UTC  Requests  Total tokens  Cost
-ÄA12345678           -     shop      main        -  2026-11-02 10:00:00         4         4,000    $4
-Z12345678   ÄA12345678     shop  subagent   review  2026-11-02 10:01:00         3         3,000    $3
-é7654321    BA12345678     shop  subagent  explore  2026-11-02 10:02:00         2         2,000    $2
-12345678    ÄA12345678     shop  subagent    check  2026-11-02 10:03:00         1         1,000    $1
+ID              Parent  Project      Kind    Agent          Started UTC  Requests  Total tokens  Cost  Including subagents
+ÄA12345678           -     shop      main        -  2026-11-02 10:00:00         4         4,000    $4                   $8
+Z12345678   ÄA12345678     shop  subagent   review  2026-11-02 10:01:00         3         3,000    $3                   $3
+é7654321    BA12345678     shop  subagent  explore  2026-11-02 10:02:00         2         2,000    $2                   $2
+12345678    ÄA12345678     shop  subagent    check  2026-11-02 10:03:00         1         1,000    $1                   $1
 `)
 }
 
@@ -469,29 +470,38 @@ func TestReportTableDistinguishesMissingSessionDetailsFromInapplicableOnes(t *te
 	sessions := []usage.SessionTotals{
 		{
 			Session:  usage.Session{ID: "s1", Kind: usage.MainSessionKind, StartedAt: start},
-			Requests: 1234, TotalTokens: 4321, Cost: 1_234_567_891,
+			Requests: 1234, TotalTokens: 4321, Cost: 1_234_567_891, CostIncludingSubagents: 1_234_567_892,
 		},
 		{
 			Session: usage.Session{
 				ID: "s2", Project: "shop", Kind: usage.SubagentSessionKind,
 				Agent: "review", StartedAt: start.Add(time.Minute),
 			},
-			Requests: 1, TotalTokens: 120, Cost: 100_000,
+			Requests: 1, TotalTokens: 120, Cost: 100_000, CostIncludingSubagents: 100_000,
+		},
+		// One nano-dollar reaches both ancestors, even though s3 spent nothing itself.
+		{
+			Session: usage.Session{
+				ID: "s4", ParentID: "s3", Project: "shop", Kind: usage.SubagentSessionKind,
+				Agent: "check", StartedAt: start.Add(3 * time.Minute),
+			},
+			Requests: 1, TotalTokens: 21, Cost: 1, CostIncludingSubagents: 1,
 		},
 		{
 			Session: usage.Session{
 				ID: "s3", ParentID: "s1", Project: "shop", Kind: usage.SubagentSessionKind,
 				StartedAt: start.Add(2 * time.Minute),
 			},
-			Requests: 1,
+			Requests: 1, CostIncludingSubagents: 1,
 		},
 	}
 	assertSessionsTable(t, sessions, `
 SESSIONS
-ID   Parent  Project      Kind    Agent          Started UTC  Requests  Total tokens          Cost
-s1        -  Unknown      main        -  2026-11-02 10:00:00     1,234         4,321  $1.234567891
-s2  Unknown     shop  subagent   review  2026-11-02 10:01:00         1           120       $0.0001
-s3       s1     shop  subagent  Unknown  2026-11-02 10:02:00         1             0            $0
+ID   Parent  Project      Kind    Agent          Started UTC  Requests  Total tokens          Cost  Including subagents
+s1        -  Unknown      main        -  2026-11-02 10:00:00     1,234         4,321  $1.234567891         $1.234567892
+s2  Unknown     shop  subagent   review  2026-11-02 10:01:00         1           120       $0.0001              $0.0001
+s4       s3     shop  subagent    check  2026-11-02 10:03:00         1            21  $0.000000001         $0.000000001
+s3       s1     shop  subagent  Unknown  2026-11-02 10:02:00         1             0            $0         $0.000000001
 `)
 }
 

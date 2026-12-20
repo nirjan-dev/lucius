@@ -63,21 +63,26 @@ type reportJSON struct {
 }
 
 type sessionJSON struct {
-	ID          string      `json:"id"`
-	ParentID    string      `json:"parent_id"` // null leaves the ID empty
-	Project     string      `json:"project"`
-	Kind        string      `json:"kind"`
-	Agent       string      `json:"agent"`
-	StartedAt   time.Time   `json:"started_at"`
-	Requests    int         `json:"requests"`
-	TotalTokens int64       `json:"total_tokens"`
-	Cost        json.Number `json:"cost_usd"`
+	ID                     string      `json:"id"`
+	ParentID               string      `json:"parent_id"` // null leaves the ID empty
+	Project                string      `json:"project"`
+	Kind                   string      `json:"kind"`
+	Agent                  string      `json:"agent"`
+	StartedAt              time.Time   `json:"started_at"`
+	Requests               int         `json:"requests"`
+	TotalTokens            int64       `json:"total_tokens"`
+	Cost                   json.Number `json:"cost_usd"`
+	CostIncludingSubagents json.Number `json:"cost_including_subagents_usd"`
 }
 
 func (s sessionJSON) totals() (usage.SessionTotals, error) {
 	cost, err := nanoUSD(s.Cost)
 	if err != nil {
 		return usage.SessionTotals{}, fmt.Errorf("cost_usd: %w", err)
+	}
+	costIncludingSubagents, err := nanoUSD(s.CostIncludingSubagents)
+	if err != nil {
+		return usage.SessionTotals{}, fmt.Errorf("cost_including_subagents_usd: %w", err)
 	}
 	return usage.SessionTotals{
 		Session: usage.Session{
@@ -88,9 +93,10 @@ func (s sessionJSON) totals() (usage.SessionTotals, error) {
 			Agent:     s.Agent,
 			StartedAt: s.StartedAt,
 		},
-		Requests:    s.Requests,
-		TotalTokens: s.TotalTokens,
-		Cost:        cost,
+		Requests:               s.Requests,
+		TotalTokens:            s.TotalTokens,
+		Cost:                   cost,
+		CostIncludingSubagents: costIncludingSubagents,
 	}, nil
 }
 
