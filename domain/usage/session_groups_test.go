@@ -27,7 +27,7 @@ func TestSessionGroupsCountEachSessionsOwnSpendOnce(t *testing.T) {
 		},
 	}
 
-	got := usage.SessionGroupsOf(sessions)
+	got := usage.SessionGroupsOf(sessions, nil)
 	assert.Equal(t, []usage.SessionGroupTotals{
 		{Name: "subagent", Sessions: 3, Requests: 6, Cost: 40_000},
 		{Name: "main", Sessions: 1, Requests: 10, Cost: 20_000},
@@ -89,7 +89,39 @@ func TestSessionGroupsAverageOnlyMeasuredStarts(t *testing.T) {
 			{Name: "wiki", Sessions: 1, Requests: 1},
 		},
 	}
-	assert.Equal(t, want, usage.SessionGroupsOf(sessions))
+	assert.Equal(t, want, usage.SessionGroupsOf(sessions, nil))
+}
+
+func TestSessionGroupsMeasureInstructionsOncePerUserPrompt(t *testing.T) {
+	// The reviewer works in a different project from its parent. Only its
+	// second reply has a composition, so that project has no measurement.
+	sessions := []usage.SessionTotals{
+		{Session: usage.Session{ID: "main", Kind: usage.MainSessionKind, Project: "shop"}, Requests: 4, Cost: 3},
+		{Session: usage.Session{ID: "review", ParentID: "main", Kind: usage.SubagentSessionKind, Project: "blog"}, Requests: 2, Cost: 8},
+		{Session: usage.Session{ID: "scout", ParentID: "main", Kind: usage.SubagentSessionKind, Project: "shop"}, Requests: 1, Cost: 2},
+		{Session: usage.Session{ID: "other", Kind: usage.MainSessionKind}, Requests: 1},
+	}
+	requests := []usage.Request{
+		{SessionID: "main", FirstAfterUserPrompt: true, Composition: &usage.Composition{Instructions: 101, ToolDefinitions: 40}},
+		{SessionID: "main", Purpose: "title"},
+		{SessionID: "review", FirstAfterUserPrompt: true},
+		{SessionID: "main", Composition: &usage.Composition{Instructions: 101, ToolDefinitions: 40}},
+		{SessionID: "scout", FirstAfterUserPrompt: true, Composition: &usage.Composition{Instructions: 300}},
+		{SessionID: "review", Composition: &usage.Composition{Instructions: 700}},
+		{SessionID: "main", FirstAfterUserPrompt: true, Composition: &usage.Composition{Instructions: 101, ToolDefinitions: 40}},
+		{SessionID: "other", FirstAfterUserPrompt: true, Composition: &usage.Composition{}},
+	}
+
+	want := []usage.SessionGroupTotals{
+		{Name: "blog", Sessions: 1, Requests: 2, Cost: 8},
+		{
+			Name: "shop", Sessions: 2, Requests: 5, Cost: 5,
+			InstructionSamples: 3, MeanInstructionTokens: new(502.0 / 3),
+		},
+		{Name: "", Sessions: 1, Requests: 1, InstructionSamples: 1, MeanInstructionTokens: new(0.0)},
+	}
+	got := usage.SessionGroupsOf(sessions, requests)
+	assert.Equal(t, want, got.ByProject)
 }
 
 func TestSessionGroupsBreakCostTiesByRequestsThenExactName(t *testing.T) {
@@ -120,5 +152,5 @@ func TestSessionGroupsBreakCostTiesByRequestsThenExactName(t *testing.T) {
 			{Name: "shop", Sessions: 1, Requests: 2, Cost: 7},
 		},
 	}
-	assert.Equal(t, want, usage.SessionGroupsOf(sessions))
+	assert.Equal(t, want, usage.SessionGroupsOf(sessions, nil))
 }

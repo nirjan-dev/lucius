@@ -72,7 +72,7 @@ type reportOutput struct {
 type sessionGroupsOutput struct {
 	ByKind    []sessionGroupOutput `json:"by_kind"`
 	ByAgent   []sessionGroupOutput `json:"by_agent"`
-	ByProject []sessionGroupOutput `json:"by_project"`
+	ByProject []projectGroupOutput `json:"by_project"`
 }
 
 type sessionGroupOutput struct {
@@ -83,6 +83,12 @@ type sessionGroupOutput struct {
 	StartupSessions         int         `json:"startup_sessions"`
 	StartupPromptTokens     int64       `json:"startup_prompt_tokens"`
 	MeanStartupPromptTokens *float64    `json:"mean_startup_prompt_tokens"`
+}
+
+type projectGroupOutput struct {
+	sessionGroupOutput
+	InstructionSamples    int      `json:"instruction_samples"`
+	MeanInstructionTokens *float64 `json:"mean_instruction_tokens"`
 }
 
 type sessionOutput struct {
@@ -179,7 +185,7 @@ func newReportOutput(r usage.Report) reportOutput {
 		SessionGroups: sessionGroupsOutput{
 			ByKind:    newSessionGroupOutputs(r.SessionGroups.ByKind),
 			ByAgent:   newSessionGroupOutputs(r.SessionGroups.ByAgent),
-			ByProject: newSessionGroupOutputs(r.SessionGroups.ByProject),
+			ByProject: newProjectGroupOutputs(r.SessionGroups.ByProject),
 		},
 		Sessions: make([]sessionOutput, len(r.Sessions)),
 	}
@@ -207,18 +213,35 @@ func newReportOutput(r usage.Report) reportOutput {
 
 func newSessionGroupOutputs(groups []usage.SessionGroupTotals) []sessionGroupOutput {
 	out := make([]sessionGroupOutput, len(groups))
-	for i, group := range groups {
-		out[i] = sessionGroupOutput{
-			Name:                    group.Name,
-			Sessions:                group.Sessions,
-			Requests:                group.Requests,
-			Cost:                    json.Number(dollars(group.Cost)),
-			StartupSessions:         group.StartupSessions,
-			StartupPromptTokens:     group.StartupPromptTokens,
-			MeanStartupPromptTokens: group.MeanStartupPromptTokens,
+	for i := range groups {
+		out[i] = newSessionGroupOutput(&groups[i])
+	}
+	return out
+}
+
+func newProjectGroupOutputs(groups []usage.SessionGroupTotals) []projectGroupOutput {
+	out := make([]projectGroupOutput, len(groups))
+	for i := range groups {
+		group := &groups[i]
+		out[i] = projectGroupOutput{
+			sessionGroupOutput:    newSessionGroupOutput(group),
+			InstructionSamples:    group.InstructionSamples,
+			MeanInstructionTokens: group.MeanInstructionTokens,
 		}
 	}
 	return out
+}
+
+func newSessionGroupOutput(group *usage.SessionGroupTotals) sessionGroupOutput {
+	return sessionGroupOutput{
+		Name:                    group.Name,
+		Sessions:                group.Sessions,
+		Requests:                group.Requests,
+		Cost:                    json.Number(dollars(group.Cost)),
+		StartupSessions:         group.StartupSessions,
+		StartupPromptTokens:     group.StartupPromptTokens,
+		MeanStartupPromptTokens: group.MeanStartupPromptTokens,
+	}
 }
 
 func newSessionOutput(t *usage.SessionTotals) sessionOutput {

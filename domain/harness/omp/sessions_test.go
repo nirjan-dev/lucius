@@ -92,6 +92,45 @@ func TestReportSessionGroupsExcludeStartsBeforeThePeriod(t *testing.T) {
 	assert.Equal(t, want, got.SessionGroups)
 }
 
+func TestReportProjectInstructions(t *testing.T) {
+	sessions := fstest.MapFS{
+		mainSessionPath: file(header1,
+			userAt, assistantLarge1WithSnapshot, assistantLarge2WithSnapshot,
+			userAt, assistantLarge1Aborted, assistantMedium1NoToolSchemas),
+		sessionDir + "Explore.jsonl": file(blogTaskHeader, initScout,
+			userAt, assistantLarge2WithSnapshot, resultAt, assistantMedium1NoToolSchemas),
+	}
+
+	t.Run("a delegated prompt is measured in its own project when its first reply finishes", func(t *testing.T) {
+		got, err := omp.Report(sessions, usage.Period{From: nov2At("10:01:20.000")})
+		assert.NoError(t, err)
+		// Shop's first prompt already had a reply. Its second was aborted.
+		// Neither may borrow a later estimate. Blog uses 3500 - 2200, not 2500.
+		want := []usage.SessionGroupTotals{
+			{Name: "shop", Sessions: 1, Requests: 3, Cost: 12_862_500},
+			{
+				Name: "blog", Sessions: 1, Requests: 2, Cost: 11_362_500,
+				StartupSessions: 1, StartupPromptTokens: 4550, MeanStartupPromptTokens: new(4550.0),
+				InstructionSamples: 1, MeanInstructionTokens: new(1300.0),
+			},
+		}
+		assert.Equal(t, want, got.SessionGroups.ByProject)
+	})
+
+	t.Run("a prompt alone before the end contributes no measurement", func(t *testing.T) {
+		got, err := omp.Report(sessions, usage.Period{To: nov2At("10:01:20.000")})
+		assert.NoError(t, err)
+		want := []usage.SessionGroupTotals{
+			{
+				Name: "shop", Sessions: 1, Requests: 1, Cost: 14_000_000,
+				StartupSessions: 1, StartupPromptTokens: 4400, MeanStartupPromptTokens: new(4400.0),
+				InstructionSamples: 1, MeanInstructionTokens: new(1320.0),
+			},
+		}
+		assert.Equal(t, want, got.SessionGroups.ByProject)
+	})
+}
+
 func TestReportNestedSessions(t *testing.T) {
 	const scoutPath = sessionDir + "Explore.jsonl"
 	reviewHeader := taskWithParent("s4", "/sessions/"+scoutPath)

@@ -210,8 +210,10 @@ func TestReportPrintsSessionGroups(t *testing.T) {
 			{
 				Name: "shop", Sessions: 2, Requests: 5, Cost: 1_000_001,
 				StartupSessions: 2, StartupPromptTokens: 501, MeanStartupPromptTokens: new(250.5),
+				InstructionSamples: 3, MeanInstructionTokens: new(502.0 / 3),
 			},
 			{Name: "", Sessions: 1, Requests: 1},
+			{Name: "blog", Sessions: 1, Requests: 1, InstructionSamples: 1, MeanInstructionTokens: new(0.0)},
 		},
 	}}}
 	var out bytes.Buffer
@@ -223,8 +225,9 @@ func TestReportPrintsSessionGroups(t *testing.T) {
 		`{"name":"main","sessions":1,"requests":1,"cost_usd":0,"startup_sessions":0,"startup_prompt_tokens":0,"mean_startup_prompt_tokens":null}],"by_agent":[` +
 		`{"name":"CodeScout","sessions":1,"requests":4,"cost_usd":0.001,"startup_sessions":1,"startup_prompt_tokens":501,"mean_startup_prompt_tokens":501},` +
 		`{"name":"","sessions":1,"requests":1,"cost_usd":0.000000001,"startup_sessions":1,"startup_prompt_tokens":0,"mean_startup_prompt_tokens":0}],"by_project":[` +
-		`{"name":"shop","sessions":2,"requests":5,"cost_usd":0.001000001,"startup_sessions":2,"startup_prompt_tokens":501,"mean_startup_prompt_tokens":250.5},` +
-		`{"name":"","sessions":1,"requests":1,"cost_usd":0,"startup_sessions":0,"startup_prompt_tokens":0,"mean_startup_prompt_tokens":null}]}`
+		`{"name":"shop","sessions":2,"requests":5,"cost_usd":0.001000001,"startup_sessions":2,"startup_prompt_tokens":501,"mean_startup_prompt_tokens":250.5,"instruction_samples":3,"mean_instruction_tokens":167.33333333333334},` +
+		`{"name":"","sessions":1,"requests":1,"cost_usd":0,"startup_sessions":0,"startup_prompt_tokens":0,"mean_startup_prompt_tokens":null,"instruction_samples":0,"mean_instruction_tokens":null},` +
+		`{"name":"blog","sessions":1,"requests":1,"cost_usd":0,"startup_sessions":0,"startup_prompt_tokens":0,"mean_startup_prompt_tokens":null,"instruction_samples":1,"mean_instruction_tokens":0}]}`
 	assert.Contains(t, out.String(), want)
 }
 
@@ -381,6 +384,7 @@ func TestReportPrintsATable(t *testing.T) {
 						{
 							Name: "shop", Sessions: 2, Requests: 6, Cost: 1_235_200_000,
 							StartupSessions: 1, StartupPromptTokens: 4400, MeanStartupPromptTokens: new(4400.0),
+							InstructionSamples: 3, MeanInstructionTokens: new(5000.0 / 3),
 						},
 					},
 				},
@@ -447,8 +451,8 @@ Agent    Sessions  Requests     Cost  Starts  Start-up tokens  Mean per start
 explore         1         5  $1.2345       1            4,400         4,400.0
 
 SESSIONS BY PROJECT
-Project  Sessions  Requests     Cost  Starts  Start-up tokens  Mean per start
-shop            2         6  $1.2352       1            4,400         4,400.0
+Project  Sessions  Requests     Cost  Starts  Start-up tokens  Mean per start  Prompts measured  Mean instruction tokens
+shop            2         6  $1.2352       1            4,400         4,400.0                 3                  1,666.7
 
 SESSIONS
 ID          Parent  Project      Kind    Agent          Started UTC  Requests  Total tokens     Cost  Including subagents
@@ -538,7 +542,9 @@ func TestReportTableKeepsUnnamedGroupsAndZeroSpend(t *testing.T) {
 			{
 				Name: "", Sessions: 1234, Requests: 4321, Cost: 1,
 				StartupSessions: 1201, StartupPromptTokens: 1_481_400, MeanStartupPromptTokens: new(1_481_400.0 / 1201),
+				InstructionSamples: 2300, MeanInstructionTokens: new(0.0),
 			},
+			{Name: "shop", Sessions: 1, Requests: 1},
 		},
 	}}}
 	var out bytes.Buffer
@@ -551,8 +557,9 @@ Unknown     1,233     4,320  $0.000000001   1,200        1,481,400         1,234
 review          1         1            $0       1                0             0.0
 
 SESSIONS BY PROJECT
-Project  Sessions  Requests          Cost  Starts  Start-up tokens  Mean per start
-Unknown     1,234     4,321  $0.000000001   1,201        1,481,400         1,233.5
+Project  Sessions  Requests          Cost  Starts  Start-up tokens  Mean per start  Prompts measured  Mean instruction tokens
+Unknown     1,234     4,321  $0.000000001   1,201        1,481,400         1,233.5             2,300                      0.0
+shop            1         1            $0       0                0               -                 0                        -
 `)
 }
 

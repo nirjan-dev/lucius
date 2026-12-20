@@ -42,6 +42,9 @@ func taskWithParent(id, parent string) string {
 	return fmt.Sprintf(`{"type":"session","version":3,"id":%q,"timestamp":"2026-11-02T10:00:05.000Z","cwd":"/srv/dev/shop","parentSession":%q,"forkTrigger":"task"}`, id, parent)
 }
 
+// Delegation can change the working directory without changing the parent link.
+var blogTaskHeader = strings.Replace(taskHeader, "/srv/dev/shop", "/srv/dev/blog", 1)
+
 // Requests: assistant messages. Each entry's timestamp is when omp recorded
 // the finished request, on 2 November 2026 after header1's 10:00:00.
 const (

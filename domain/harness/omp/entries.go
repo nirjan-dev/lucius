@@ -33,6 +33,9 @@ type sessionInit struct {
 	Agent string
 }
 
+// userPrompt needs only the role and timestamp already read from the envelope.
+type userPrompt struct{}
+
 // assistantReply is a request the session made (type "message", role
 // "assistant").
 type assistantReply struct {
@@ -63,6 +66,7 @@ type compactionEntry struct {
 
 func (sessionHeader) sessionEntry()   {}
 func (sessionInit) sessionEntry()     {}
+func (userPrompt) sessionEntry()      {}
 func (assistantReply) sessionEntry()  {}
 func (harnessCall) sessionEntry()     {}
 func (compactionEntry) sessionEntry() {}
@@ -88,6 +92,8 @@ func decodeEntry(line []byte) (entry sessionEntry, at time.Time, ok bool) {
 		entry, ok = decodeAs[sessionHeader](line)
 	case e.Type == "session_init":
 		entry, ok = decodeAs[sessionInit](line)
+	case e.Type == "message" && e.Message.Role == "user":
+		return userPrompt{}, e.Timestamp, true
 	case e.Type == "message" && e.Message.Role == "assistant":
 		entry, ok = decodeAs[assistantReply](line)
 	case e.Type == "model_usage":
@@ -135,11 +141,19 @@ func (i sessionInit) applyTo(s *usage.Session, legacyParent bool) {
 	}
 }
 
+// assistantPosition describes the next reply in file order, before period filtering.
+type assistantPosition struct {
+	firstInSession       bool
+	afterContextBreak    bool
+	firstAfterUserPrompt bool
+}
+
 // request is the reply in domain terms, with its context composition.
-func (r assistantReply) request(sessionID string, first, afterContextBreak bool) usage.Request {
+func (r assistantReply) request(sessionID string, position assistantPosition) usage.Request {
 	request := toRequest(sessionID, r.ID, r.Message.Provider, r.Message.Model, r.Message.Usage)
-	request.FirstAssistant = first
-	request.AfterContextBreak = afterContextBreak
+	request.FirstAssistant = position.firstInSession
+	request.AfterContextBreak = position.afterContextBreak
+	request.FirstAfterUserPrompt = position.firstAfterUserPrompt
 	request.Composition = r.Message.ContextSnapshot.composition()
 	return request
 }

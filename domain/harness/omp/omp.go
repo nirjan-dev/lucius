@@ -28,7 +28,7 @@ func Report(sessions fs.FS, period usage.Period) (usage.Report, error) {
 		Period:        period,
 		Context:       usage.ContextOf(entries.Requests, entries.Compactions),
 		HarnessCalls:  usage.HarnessCallsOf(entries.Requests, categoryOf),
-		SessionGroups: usage.SessionGroupsOf(rows),
+		SessionGroups: usage.SessionGroupsOf(rows, entries.Requests),
 		Sessions:      rows,
 	}, nil
 }
@@ -70,7 +70,8 @@ func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usag
 
 	reader := bufio.NewReader(openedFile)
 	var session *usage.Session
-	var legacyParent, firstAssistant, afterContextBreak bool
+	var legacyParent bool
+	var next assistantPosition
 	for {
 		readLine, err := reader.ReadBytes('\n')
 		if errors.Is(err, io.EOF) {
@@ -101,26 +102,26 @@ func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usag
 			entries.Sessions = append(entries.Sessions, e.session(at))
 			session = &entries.Sessions[len(entries.Sessions)-1]
 			legacyParent = e.legacyParent()
-			firstAssistant = true
-			afterContextBreak = false
+			next = assistantPosition{firstInSession: true}
 		case sessionInit:
 			if session != nil {
 				e.applyTo(session, legacyParent)
 			}
+		case userPrompt:
+			next.firstAfterUserPrompt = true
 		case assistantReply:
 			if count {
-				entries.Requests = append(entries.Requests, e.request(session.ID, firstAssistant, afterContextBreak))
+				entries.Requests = append(entries.Requests, e.request(session.ID, next))
 			}
-			// An earlier reply outside the period still used the session's start-up prompt.
-			firstAssistant = false
-			afterContextBreak = !count
+			// Even an excluded reply consumes the first reply of a session or prompt.
+			next = assistantPosition{afterContextBreak: !count}
 		case harnessCall:
 			if count {
 				entries.Requests = append(entries.Requests, e.request(session.ID))
 			}
 		case compactionEntry:
 			// File order determines adjacency, even when the period excludes the entry.
-			afterContextBreak = true
+			next.afterContextBreak = true
 			if count {
 				entries.Compactions = append(entries.Compactions, e.compaction())
 			}

@@ -21,6 +21,9 @@ type Request struct {
 	// AfterContextBreak marks the next assistant request after a compaction
 	// or an assistant request excluded from the report period.
 	AfterContextBreak bool
+	// FirstAfterUserPrompt marks the first assistant request after a user
+	// prompt, even if that request has no context composition.
+	FirstAfterUserPrompt bool
 }
 
 // PromptTokens is everything the request sent the model: input + cache read +

@@ -88,6 +88,55 @@ func TestReadSessionsKeepsContextBreaksInFileOrder(t *testing.T) {
 	assert.Zero(t, got.Compactions)
 }
 
+func TestReadSessionsFirstAfterUserPrompt(t *testing.T) {
+	cases := []struct {
+		name    string
+		session *fstest.MapFile
+		period  usage.Period
+		want    []string
+	}{
+		{
+			name:    "a prompt before the period still introduces its first reply",
+			session: file(header1, userAt, harnessCallSmall1, compaction1, assistantLarge1WithSnapshot, resultAt, assistantMedium1NoToolSchemas),
+			period:  usage.Period{From: nov2At("10:00:30.000")},
+			want:    []string{"c4"},
+		},
+		{
+			name:    "an excluded first reply still consumes the prompt",
+			session: file(header1, userAt, assistantLarge1WithSnapshot, assistantLarge2WithSnapshot, userAt, assistantMedium1NoToolSchemas),
+			period:  usage.Period{From: nov2At("10:01:20.000")},
+			want:    []string{"c8"},
+		},
+		{
+			name:    "an aborted reply consumes the prompt even without a snapshot",
+			session: file(header1, userAt, assistantLarge1Aborted, assistantMedium1NoToolSchemas),
+			want:    []string{"c6"},
+		},
+		{
+			name:    "no inherited prompt, then two user entries leading to one delegated reply",
+			session: file(header1, userAt, taskHeader, initScout, assistantLarge1, userAt, userAt, assistantLarge2, assistantMedium1),
+			want:    []string{"e6"},
+		},
+		{
+			name:    "a tool result, compaction or untimed user line does not start a new prompt",
+			session: file(header1, assistantLarge1, resultAt, assistantLarge2, compaction1, user, assistantMedium1),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := omp.ReadSessions(fstest.MapFS{mainSessionPath: tc.session}, tc.period)
+			assert.NoError(t, err)
+			var first []string
+			for _, r := range got.Requests {
+				if r.FirstAfterUserPrompt {
+					first = append(first, r.EntryID)
+				}
+			}
+			assert.Equal(t, tc.want, first)
+		})
+	}
+}
+
 func TestReadSessionsKindAndAgent(t *testing.T) {
 	cases := []struct {
 		name    string

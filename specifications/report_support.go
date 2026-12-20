@@ -127,6 +127,9 @@ var everySessionGroup = usage.SessionGroups{
 		{
 			Name: "shop", Sessions: 2, Requests: 9, Cost: 105_550_000,
 			StartupSessions: 2, StartupPromptTokens: 11_400, MeanStartupPromptTokens: new(5700.0),
+			// Three main prompts at 1500 tokens and one delegated prompt at 3500.
+			// The aborted reply has no estimate; later replies reuse earlier estimates.
+			InstructionSamples: 4, MeanInstructionTokens: new(2000.0),
 		},
 		blogGroup,
 	},
@@ -135,6 +138,7 @@ var everySessionGroup = usage.SessionGroups{
 var blogGroup = usage.SessionGroupTotals{
 	Name: "blog", Sessions: 1, Requests: 2, Cost: 50_600_000,
 	StartupSessions: 1, StartupPromptTokens: 6000, MeanStartupPromptTokens: new(6000.0),
+	InstructionSamples: 1, MeanInstructionTokens: new(1500.0),
 }
 
 var blogSessionGroupsOnly = usage.SessionGroups{

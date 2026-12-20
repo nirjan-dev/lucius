@@ -75,6 +75,8 @@ type sessionGroupJSON struct {
 	StartupSessions         int         `json:"startup_sessions"`
 	StartupPromptTokens     int64       `json:"startup_prompt_tokens"`
 	MeanStartupPromptTokens *float64    `json:"mean_startup_prompt_tokens"`
+	InstructionSamples      int         `json:"instruction_samples"`
+	MeanInstructionTokens   *float64    `json:"mean_instruction_tokens"`
 }
 
 func decodeSessionGroups(key string, groups []sessionGroupJSON) ([]usage.SessionGroupTotals, error) {
@@ -92,6 +94,8 @@ func decodeSessionGroups(key string, groups []sessionGroupJSON) ([]usage.Session
 			StartupSessions:         group.StartupSessions,
 			StartupPromptTokens:     group.StartupPromptTokens,
 			MeanStartupPromptTokens: group.MeanStartupPromptTokens,
+			InstructionSamples:      group.InstructionSamples,
+			MeanInstructionTokens:   group.MeanInstructionTokens,
 		}
 	}
 	return totals, nil

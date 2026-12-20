@@ -148,16 +148,26 @@ func sessionGroupsTable(column string, groups []usage.SessionGroupTotals, empty 
 	}
 	rows := make([][]string, len(groups)+1)
 	rows[0] = []string{column, "Sessions", "Requests", "Cost", "Starts", "Start-up tokens", "Mean per start"}
-	for i, group := range groups {
-		rows[i+1] = []string{
+	byProject := column == "Project"
+	if byProject {
+		rows[0] = append(rows[0], "Prompts measured", "Mean instruction tokens")
+	}
+	for i := range groups {
+		group := &groups[i]
+		row := make([]string, 0, len(rows[0]))
+		row = append(row,
 			cmp.Or(group.Name, "Unknown"),
 			groupDigits(int64(group.Sessions)),
 			groupDigits(int64(group.Requests)),
-			"$" + dollars(group.Cost),
+			"$"+dollars(group.Cost),
 			groupDigits(int64(group.StartupSessions)),
 			groupDigits(group.StartupPromptTokens),
 			meanTokens(group.MeanStartupPromptTokens),
+		)
+		if byProject {
+			row = append(row, groupDigits(int64(group.InstructionSamples)), meanTokens(group.MeanInstructionTokens))
 		}
+		rows[i+1] = row
 	}
 	return alignedTable(rows)
 }
