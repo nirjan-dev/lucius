@@ -58,6 +58,47 @@ type reportJSON struct {
 			TokensAfter  int64 `json:"tokens_after"`
 		} `json:"compactions"`
 	} `json:"context"`
+	HarnessCalls []harnessCallJSON `json:"harness_calls"`
+}
+
+type harnessCallJSON struct {
+	Category     string      `json:"category"`
+	Requests     int         `json:"requests"`
+	PromptTokens int64       `json:"prompt_tokens"`
+	Cost         json.Number `json:"cost_usd"`
+	Purposes     []struct {
+		Purpose      string      `json:"purpose"`
+		Requests     int         `json:"requests"`
+		PromptTokens int64       `json:"prompt_tokens"`
+		Cost         json.Number `json:"cost_usd"`
+	} `json:"purposes"`
+}
+
+func (c harnessCallJSON) totals() (usage.HarnessCallTotals, error) {
+	cost, err := nanoUSD(c.Cost)
+	if err != nil {
+		return usage.HarnessCallTotals{}, fmt.Errorf("cost_usd: %w", err)
+	}
+	totals := usage.HarnessCallTotals{
+		Category:     usage.HarnessCallCategory(c.Category),
+		Requests:     c.Requests,
+		PromptTokens: c.PromptTokens,
+		Cost:         cost,
+		Purposes:     make([]usage.PurposeTotals, len(c.Purposes)),
+	}
+	for i, p := range c.Purposes {
+		cost, err := nanoUSD(p.Cost)
+		if err != nil {
+			return usage.HarnessCallTotals{}, fmt.Errorf("purposes[%d].cost_usd: %w", i, err)
+		}
+		totals.Purposes[i] = usage.PurposeTotals{
+			Purpose:      p.Purpose,
+			Requests:     p.Requests,
+			PromptTokens: p.PromptTokens,
+			Cost:         cost,
+		}
+	}
+	return totals, nil
 }
 
 type contextPartJSON struct {
@@ -168,6 +209,14 @@ func (d Driver) report(flags ...string) (usage.Report, error) {
 			TokensBefore: out.Context.Compactions.TokensBefore,
 			TokensAfter:  out.Context.Compactions.TokensAfter,
 		},
+	}
+	report.HarnessCalls = make([]usage.HarnessCallTotals, len(out.HarnessCalls))
+	for i, c := range out.HarnessCalls {
+		totals, err := c.totals()
+		if err != nil {
+			return usage.Report{}, fmt.Errorf("decode lucius report: harness_calls[%d]: %w", i, err)
+		}
+		report.HarnessCalls[i] = totals
 	}
 	return report, nil
 }

@@ -13,8 +13,7 @@ import (
 )
 
 // Report reads every omp session file under sessions and builds the report
-// for period: the models section from their requests, and the context
-// section from their requests and compactions.
+// from the requests and compactions in period.
 func Report(sessions fs.FS, period usage.Period) (usage.Report, error) {
 	sessionFiles, err := findSessionFiles(sessions)
 	if err != nil {
@@ -33,9 +32,10 @@ func Report(sessions fs.FS, period usage.Period) (usage.Report, error) {
 	}
 
 	return usage.Report{
-		Models:  usage.Totals(requests),
-		Period:  period,
-		Context: usage.ContextOf(requests, compactions),
+		Models:       usage.Totals(requests),
+		Period:       period,
+		Context:      usage.ContextOf(requests, compactions),
+		HarnessCalls: usage.HarnessCallsOf(requests, categoryOf),
 	}, nil
 }
 

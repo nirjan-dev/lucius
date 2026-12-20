@@ -59,6 +59,14 @@ const (
 	harnessCallSmall1 = `{"type":"model_usage","id":"e9","parentId":"e8","timestamp":"2026-11-02T10:02:10.000Z","purpose":"title","provider":"acme","model":"small-1","usage":{"input":600,"output":20,"cacheRead":0,"cacheWrite":0,"cost":{"total":0.0007}},"completion":{"reply":"<title>Add price filter</title>"}}`
 )
 
+var harnessCallWithoutPurpose = strings.Replace(harnessCallSmall1, `"purpose":"title",`, "", 1)
+
+// harnessCallWithPurpose keeps the usage of harnessCallSmall1 but changes
+// what omp recorded the call was for.
+func harnessCallWithPurpose(purpose string) string {
+	return strings.Replace(harnessCallSmall1, `"purpose":"title"`, `"purpose":"`+purpose+`"`, 1)
+}
+
 // Requests whose entry timestamp and message timestamp (epoch milliseconds)
 // fall on different sides of 10:01:00, so a test shows which one is the
 // request's time. In real sessions the message's time is when the reply

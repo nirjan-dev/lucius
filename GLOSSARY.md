@@ -33,7 +33,7 @@ One model call inside a **Session**, with its tokens, cost and **Context composi
 _Avoid_: turn, message, call
 
 **Harness call**:
-A **Request** the **Harness** makes for itself rather than as a turn of the **Session**, labelled with its purpose and a category: feature (next-prompt prediction, recaps, titles, progress probes), tool (a tool's own model call, such as web search) or maintenance (**Compaction**).
+A **Request** the **Harness** makes for itself rather than as a turn of the **Session**, labelled with its purpose and a category: feature (next-prompt prediction, recaps, titles, progress probes), tool (a tool's own model call, such as web search), maintenance (**Compaction**) or unknown (a missing or unrecognised purpose).
 _Avoid_: helper call, background call, side call, oneshot, model usage
 
 **Tool call**:

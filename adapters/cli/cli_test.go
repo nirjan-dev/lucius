@@ -20,7 +20,7 @@ const emptyContextJSON = `"context":{"tool_definitions":{"tokens":0,"share_bps":
 
 // emptyModelsCLIOutput is what report prints when the built report has no
 // models and covers all time.
-const emptyModelsCLIOutput = `{"models":[],"period":{"from":null,"to":null},` + emptyContextJSON + "}\n"
+const emptyModelsCLIOutput = `{"models":[],"period":{"from":null,"to":null},` + emptyContextJSON + `,"harness_calls":[]}` + "\n"
 
 func TestReport(t *testing.T) {
 	dir := t.TempDir()
@@ -155,8 +155,37 @@ func TestReportPrintsTheBuiltReport(t *testing.T) {
 	assert.NoError(t, err)
 
 	assert.Equal(t,
-		`{"models":[{"model":"acme/large-1","requests":1,"input_tokens":1000,"output_tokens":0,"cache_read_tokens":0,"cache_write_tokens":0,"total_tokens":1000,"cost_usd":0.09965,"cache_hit_rate_bps":5679}],"period":{"from":null,"to":null},`+emptyContextJSON+"}\n",
+		`{"models":[{"model":"acme/large-1","requests":1,"input_tokens":1000,"output_tokens":0,"cache_read_tokens":0,"cache_write_tokens":0,"total_tokens":1000,"cost_usd":0.09965,"cache_hit_rate_bps":5679}],"period":{"from":null,"to":null},`+emptyContextJSON+`,"harness_calls":[]}`+"\n",
 		out.String())
+}
+
+func TestReportPrintsHarnessCalls(t *testing.T) {
+	stub := &StubReportBuilder{Report: usage.Report{HarnessCalls: []usage.HarnessCallTotals{
+		{
+			Category: usage.ToolCategory, Requests: 3, PromptTokens: 1500, Cost: 1_000_001,
+			Purposes: []usage.PurposeTotals{
+				{Purpose: "web-search", Requests: 2, PromptTokens: 1200, Cost: 1_000_000},
+				{Purpose: "find", Requests: 1, PromptTokens: 300, Cost: 1},
+			},
+		},
+		{
+			Category: usage.UnknownCategory, Requests: 1, PromptTokens: 40,
+			Purposes: []usage.PurposeTotals{
+				{Purpose: "(missing)", Requests: 1, PromptTokens: 40},
+			},
+		},
+	}}}
+	var out bytes.Buffer
+	app := cli.App{Out: &out, BuildReport: stub.BuildReport}
+
+	assert.NoError(t, app.Run([]string{"report", "--local", t.TempDir()}))
+	const want = `"harness_calls":[` +
+		`{"category":"tool","requests":3,"prompt_tokens":1500,"cost_usd":0.001000001,"purposes":[` +
+		`{"purpose":"web-search","requests":2,"prompt_tokens":1200,"cost_usd":0.001},` +
+		`{"purpose":"find","requests":1,"prompt_tokens":300,"cost_usd":0.000000001}]},` +
+		`{"category":"unknown","requests":1,"prompt_tokens":40,"cost_usd":0,"purposes":[` +
+		`{"purpose":"(missing)","requests":1,"prompt_tokens":40,"cost_usd":0}]}]`
+	assert.Contains(t, out.String(), want)
 }
 
 func TestReportPrintsThePeriodTheReportCovers(t *testing.T) {
@@ -226,7 +255,7 @@ func TestReportPrintsATable(t *testing.T) {
 		want   string
 	}{
 		{
-			name: "a report with models, context, size bands and a compaction",
+			name: "a report with models, context, size bands, a compaction and harness calls",
 			report: usage.Report{
 				Period: usage.Period{From: &from, To: &to},
 				Models: []usage.ModelTotals{
@@ -244,6 +273,21 @@ func TestReportPrintsATable(t *testing.T) {
 					Above100k:             usage.SizeBand{Requests: 6, PromptTokens: 900_000, Share: 6000, Cost: 2_500_000_000},
 					Above200k:             usage.SizeBand{Requests: 2, PromptTokens: 450_000, Share: 3000, Cost: 1_250_000_000},
 					Compactions:           usage.CompactionTotals{Count: 1, TokensBefore: 7400, TokensAfter: 6550},
+				},
+				HarnessCalls: []usage.HarnessCallTotals{
+					{
+						Category: usage.FeatureCategory, Requests: 2, PromptTokens: 1_200_000, Cost: 1_234_567_891,
+						Purposes: []usage.PurposeTotals{
+							{Purpose: "recap", Requests: 1, PromptTokens: 1_100_000, Cost: 1_000_000_000},
+							{Purpose: "title", Requests: 1, PromptTokens: 100_000, Cost: 234_567_891},
+						},
+					},
+					{
+						Category: usage.ToolCategory, Requests: 1, PromptTokens: 50_000, Cost: 4_800_000,
+						Purposes: []usage.PurposeTotals{
+							{Purpose: "web-search", Requests: 1, PromptTokens: 50_000, Cost: 4_800_000},
+						},
+					},
 				},
 			},
 			want: `
@@ -270,6 +314,14 @@ Above 100k          6        900,000  60.0%   $2.5
 Above 200k          2        450,000  30.0%  $1.25
 
 Compactions: 1 (7,400 tokens before, 6,550 after, as the harness recorded them)
+
+HARNESS CALLS
+Category     Purpose  Requests  Prompt tokens          Cost
+feature        recap         1      1,100,000            $1
+               title         1        100,000  $0.234567891
+               Total         2      1,200,000  $1.234567891
+tool      web-search         1         50,000       $0.0048
+               Total         1         50,000       $0.0048
 `,
 		},
 		{
@@ -297,6 +349,9 @@ Above 100k          0              0   0.0%    $0
 Above 200k          0              0   0.0%    $0
 
 Compactions: 0
+
+HARNESS CALLS
+No harness calls in this period.
 `,
 		},
 	}

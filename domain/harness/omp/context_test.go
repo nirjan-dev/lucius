@@ -11,6 +11,11 @@ import (
 )
 
 func TestReportContext(t *testing.T) {
+	oneHarnessCall := usage.ContextTotals{
+		HarnessCalls: usage.ContextPart{Tokens: 600, Share: 10000, Requests: 1},
+		PromptTokens: 600,
+	}
+
 	cases := []struct {
 		name     string
 		sessions fs.FS
@@ -55,14 +60,19 @@ func TestReportContext(t *testing.T) {
 			},
 		},
 		{
-			// A model_usage line is a harness call: its purpose tells it apart
-			// from the session's own requests, which have none.
 			name:     "a harness call goes to Harness calls",
 			sessions: fstest.MapFS{mainSessionPath: file(header1, harnessCallSmall1)},
-			want: usage.ContextTotals{
-				HarnessCalls: usage.ContextPart{Tokens: 600, Share: 10000, Requests: 1},
-				PromptTokens: 600,
-			},
+			want:     oneHarnessCall,
+		},
+		{
+			name:     "a harness call with no purpose field still goes to Harness calls",
+			sessions: fstest.MapFS{mainSessionPath: file(header1, harnessCallWithoutPurpose)},
+			want:     oneHarnessCall,
+		},
+		{
+			name:     "a harness call with an empty purpose still goes to Harness calls",
+			sessions: fstest.MapFS{mainSessionPath: file(header1, harnessCallWithPurpose(""))},
+			want:     oneHarnessCall,
 		},
 		{
 			// A compaction is not a request: it adds no prompt tokens.

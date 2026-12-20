@@ -85,6 +85,26 @@ var blogRequestsOnlyContext = usage.ContextTotals{
 	PromptTokens:    6500,
 }
 
+// The recap in shop costs more than both titles together, so it comes first.
+var everyHarnessCall = []usage.HarnessCallTotals{
+	{
+		Category: usage.FeatureCategory, Requests: 3, PromptTokens: 4100, Cost: 4_800_000,
+		Purposes: []usage.PurposeTotals{
+			{Purpose: "recap", Requests: 1, PromptTokens: 3000, Cost: 3_500_000},
+			{Purpose: "title", Requests: 2, PromptTokens: 1100, Cost: 1_300_000},
+		},
+	},
+}
+
+var blogHarnessCallsOnly = []usage.HarnessCallTotals{
+	{
+		Category: usage.FeatureCategory, Requests: 1, PromptTokens: 500, Cost: 600_000,
+		Purposes: []usage.PurposeTotals{
+			{Purpose: "title", Requests: 1, PromptTokens: 500, Cost: 600_000},
+		},
+	},
+}
+
 func happyPathSessions(t *testing.T) fs.FS {
 	t.Helper()
 	sessions, err := fs.Sub(testdata, "testdata/omp/happy-path/sessions")

@@ -10,9 +10,8 @@ import (
 	"github.com/nirjan-dev/lucius/domain/usage"
 )
 
-// writeTable prints r for a person to read: the period, then the models
-// section, then the context section. Times are in UTC, shares in percent to
-// one decimal place, and costs exact.
+// writeTable prints r for a person to read. Times are in UTC, shares in
+// percent to one decimal place, and costs exact.
 func writeTable(w io.Writer, r usage.Report) error {
 	c := r.Context
 	sections := []string{
@@ -41,6 +40,9 @@ func writeTable(w io.Writer, r usage.Report) error {
 		}),
 		"",
 		compactionsText(c.Compactions),
+		"",
+		"HARNESS CALLS",
+		harnessCallsTable(r.HarnessCalls),
 	}
 	_, err := io.WriteString(w, strings.Join(sections, "\n")+"\n")
 	return err
@@ -98,6 +100,26 @@ func compactionsText(c usage.CompactionTotals) string {
 	}
 	return fmt.Sprintf("Compactions: %d (%s tokens before, %s after, as the harness recorded them)",
 		c.Count, groupDigits(c.TokensBefore), groupDigits(c.TokensAfter))
+}
+
+func harnessCallsTable(calls []usage.HarnessCallTotals) string {
+	if len(calls) == 0 {
+		return "No harness calls in this period."
+	}
+	rows := [][]string{{"Category", "Purpose", "Requests", "Prompt tokens", "Cost"}}
+	for _, c := range calls {
+		category := string(c.Category)
+		for _, p := range c.Purposes {
+			rows = append(rows, harnessCallRow(category, p.Purpose, p.Requests, p.PromptTokens, p.Cost))
+			category = ""
+		}
+		rows = append(rows, harnessCallRow("", "Total", c.Requests, c.PromptTokens, c.Cost))
+	}
+	return alignedTable(rows)
+}
+
+func harnessCallRow(category, purpose string, requests int, promptTokens int64, cost usage.NanoUSD) []string {
+	return []string{category, purpose, groupDigits(int64(requests)), groupDigits(promptTokens), "$" + dollars(cost)}
 }
 
 // alignedTable lines up rows in columns two spaces apart: the first column

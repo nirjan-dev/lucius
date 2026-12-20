@@ -1,8 +1,10 @@
 package omp
 
 import (
+	"cmp"
 	"encoding/json"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/nirjan-dev/lucius/domain/usage"
@@ -98,8 +100,25 @@ func (r assistantReply) request() usage.Request {
 // request is the harness call in domain terms, with its purpose.
 func (c harnessCall) request() usage.Request {
 	request := toRequest(c.Provider, c.Model, c.Usage)
-	request.Purpose = c.Purpose
+	// An empty purpose on a Request means it wasn't a harness call.
+	request.Purpose = cmp.Or(c.Purpose, "(missing)")
 	return request
+}
+
+// categoryOf classifies omp's purpose labels. Each compaction method has
+// its own label, so new methods also count as maintenance.
+func categoryOf(purpose string) usage.HarnessCallCategory {
+	switch purpose {
+	case "composer-prediction", "recap", "task-completion-probe", "title", "title-fork",
+		"job-widget", "job-caption", "task-label", "auto-thinking":
+		return usage.FeatureCategory
+	case "web-search", "find":
+		return usage.ToolCategory
+	}
+	if method, ok := strings.CutPrefix(purpose, "compaction:"); ok && method != "" {
+		return usage.MaintenanceCategory
+	}
+	return usage.UnknownCategory
 }
 
 // compaction is the entry in domain terms: omp's tokens before and after.

@@ -61,9 +61,25 @@ func parseSince(value string) (time.Duration, error) {
 // reportOutput is what `lucius report --format json` prints: the CLI's output
 // contract, separate from the domain's types.
 type reportOutput struct {
-	Models  []modelOutput `json:"models"`
-	Period  periodOutput  `json:"period"`
-	Context contextOutput `json:"context"`
+	Models       []modelOutput       `json:"models"`
+	Period       periodOutput        `json:"period"`
+	Context      contextOutput       `json:"context"`
+	HarnessCalls []harnessCallOutput `json:"harness_calls"`
+}
+
+type harnessCallOutput struct {
+	Category     string          `json:"category"`
+	Requests     int             `json:"requests"`
+	PromptTokens int64           `json:"prompt_tokens"`
+	Cost         json.Number     `json:"cost_usd"`
+	Purposes     []purposeOutput `json:"purposes"`
+}
+
+type purposeOutput struct {
+	Purpose      string      `json:"purpose"`
+	Requests     int         `json:"requests"`
+	PromptTokens int64       `json:"prompt_tokens"`
+	Cost         json.Number `json:"cost_usd"`
 }
 
 // contextOutput is the context section: five categories of prompt tokens that
@@ -122,9 +138,10 @@ type modelOutput struct {
 
 func newReportOutput(r usage.Report) reportOutput {
 	out := reportOutput{
-		Models:  []modelOutput{}, // [] rather than null when empty
-		Period:  periodOutput{From: r.Period.From, To: r.Period.To},
-		Context: newContextOutput(r.Context),
+		Models:       []modelOutput{}, // [] rather than null when empty
+		Period:       periodOutput{From: r.Period.From, To: r.Period.To},
+		Context:      newContextOutput(r.Context),
+		HarnessCalls: make([]harnessCallOutput, len(r.HarnessCalls)),
 	}
 	for _, m := range r.Models {
 		out.Models = append(out.Models, modelOutput{
@@ -138,6 +155,28 @@ func newReportOutput(r usage.Report) reportOutput {
 			Cost:         json.Number(dollars(m.Cost)),
 			CacheHitRate: int64(m.CacheHitRate),
 		})
+	}
+	for i, c := range r.HarnessCalls {
+		out.HarnessCalls[i] = newHarnessCallOutput(c)
+	}
+	return out
+}
+
+func newHarnessCallOutput(c usage.HarnessCallTotals) harnessCallOutput {
+	out := harnessCallOutput{
+		Category:     string(c.Category),
+		Requests:     c.Requests,
+		PromptTokens: c.PromptTokens,
+		Cost:         json.Number(dollars(c.Cost)),
+		Purposes:     make([]purposeOutput, len(c.Purposes)),
+	}
+	for i, p := range c.Purposes {
+		out.Purposes[i] = purposeOutput{
+			Purpose:      p.Purpose,
+			Requests:     p.Requests,
+			PromptTokens: p.PromptTokens,
+			Cost:         json.Number(dollars(p.Cost)),
+		}
 	}
 	return out
 }
