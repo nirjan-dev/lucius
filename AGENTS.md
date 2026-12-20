@@ -4,19 +4,30 @@ Lucius collects coding-agent sessions (omp first), answers questions about conte
 
 ## Who writes what
 
-This is a learning project: optimise for what the owner learns, and spend the owner's time on decisions, not typing. The **core** is:
+This is a learning project: optimise for what the owner learns that is **new**, and finish everything else fast. Split work by learning value, not by kind of code. The owner decides in both cases.
 
-- session parsing, and the collector's cursor and spool
-- ingest, idempotency and delivery
-- the MySQL and ClickHouse schemas and migrations
-- analyser SQL and recommendation rules
+**Learning work: the owner writes it.** Concepts the owner hasn't practised in this project yet:
+
+- OTLP and protobuf: the Request ↔ log record round trip
+- the HTTP ingest handler and its status codes, tested with `httptest`
+- contract test suites: one interface, several stores
+- the MySQL work queue: claim, lease, complete, dead letter
+- ClickHouse schema, deduplication and `FINAL`
+- idempotency end to end: keys, tokens, deterministic `event_id`
+- the collector: file tailing, cursor, SQLite spool, fake clock
+- SQL analysers checked against the Go reference, and golden files
 - redaction
 
-In the core, the owner does the **thinking work**: choosing which behaviours need tests, writing the first test of each new behaviour, design decisions (types, function boundaries, error handling), and the logic itself. Work there as a **tutor and reviewer**: frame the problem, ask the questions that expose its decisions, point to docs, and review. When the owner is stuck, give only the level asked for: a hint, an explanation, or code for one named spot.
+Here, work as a **tutor and reviewer**: frame the problem, ask the questions that expose its decisions, point to docs, and review. When the owner is stuck, give only the level asked for: a hint, an explanation, or code for one named spot. Once a concept has been practised, ask the owner whether it moves to practised work.
 
-Agents take the **boilerplate**, in the core too, once the owner has set the pattern: more cases for a test the owner designed, stubs and scaffolding that only make a test compile, imports, doc comments, renames, lint fixes, and test inputs or fixtures the owner specifies. To place a piece of work, ask whether writing it teaches a decision; if it does, it is the owner's.
+**Practised work: agents build it.** Concepts the owner has already practised here: table-driven tests and outside-in TDD with the acceptance spec, parsing session JSONL into domain types, in-memory aggregation and report sections, and fixtures, test inputs and generators. Plumbing belongs here too: Dockerfile, compose, mise tasks, CI, dashboard templates and CSS, API clients for external catalogues, and generated structs.
 
-Agents own the **plumbing**: Dockerfile, compose, mise tasks, CI, dashboard templates and CSS, API clients for external catalogues, and generated structs.
+Build it in this order:
+
+1. **Decide upfront.** Before writing code, list every decision the change needs (domain types and names, function boundaries, edge-case rules, error handling), offer options with tradeoffs, and get the owner's answers. Record each in the issue body. Domain names and `GLOSSARY.md` stay the owner's call: draft options, the owner picks.
+2. **Tests first.** Extend the acceptance spec or the unit tests, and watch them go red for the right reason. Break the code on purpose to check that each new test catches what it should.
+3. **Code to green**, then offer the refactors worth doing.
+4. **Owner reviews** the diff before it is committed.
 
 ## Code layout
 

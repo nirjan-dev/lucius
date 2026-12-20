@@ -42,6 +42,47 @@ type reportJSON struct {
 		From *time.Time `json:"from"`
 		To   *time.Time `json:"to"`
 	} `json:"period"`
+	Context struct {
+		ToolDefinitions       contextPartJSON `json:"tool_definitions"`
+		Instructions          contextPartJSON `json:"instructions"`
+		Messages              contextPartJSON `json:"messages"`
+		HarnessCalls          contextPartJSON `json:"harness_calls"`
+		Unknown               contextPartJSON `json:"unknown"`
+		PromptTokens          int64           `json:"prompt_tokens"`
+		RequestsOverestimated int             `json:"requests_overestimated"`
+		Above100k             sizeBandJSON    `json:"above_100k"`
+		Above200k             sizeBandJSON    `json:"above_200k"`
+		Compactions           struct {
+			Count        int   `json:"count"`
+			TokensBefore int64 `json:"tokens_before"`
+			TokensAfter  int64 `json:"tokens_after"`
+		} `json:"compactions"`
+	} `json:"context"`
+}
+
+type contextPartJSON struct {
+	Tokens   int64 `json:"tokens"`
+	Share    int64 `json:"share_bps"`
+	Requests int   `json:"requests"`
+}
+
+func (p contextPartJSON) part() usage.ContextPart {
+	return usage.ContextPart{Tokens: p.Tokens, Share: usage.BasisPoints(p.Share), Requests: p.Requests}
+}
+
+type sizeBandJSON struct {
+	Requests     int         `json:"requests"`
+	PromptTokens int64       `json:"prompt_tokens"`
+	Share        int64       `json:"share_bps"`
+	Cost         json.Number `json:"cost_usd"`
+}
+
+func (b sizeBandJSON) band() (usage.SizeBand, error) {
+	cost, err := nanoUSD(b.Cost)
+	if err != nil {
+		return usage.SizeBand{}, err
+	}
+	return usage.SizeBand{Requests: b.Requests, PromptTokens: b.PromptTokens, Share: usage.BasisPoints(b.Share), Cost: cost}, nil
 }
 
 func (d Driver) Report() (usage.Report, error) {
@@ -103,6 +144,30 @@ func (d Driver) report(flags ...string) (usage.Report, error) {
 			Cost:         cost,
 			CacheHitRate: usage.BasisPoints(m.CacheHitRate),
 		})
+	}
+	above100k, err := out.Context.Above100k.band()
+	if err != nil {
+		return usage.Report{}, fmt.Errorf("decode lucius report: above_100k cost_usd: %w", err)
+	}
+	above200k, err := out.Context.Above200k.band()
+	if err != nil {
+		return usage.Report{}, fmt.Errorf("decode lucius report: above_200k cost_usd: %w", err)
+	}
+	report.Context = usage.ContextTotals{
+		ToolDefinitions:       out.Context.ToolDefinitions.part(),
+		Instructions:          out.Context.Instructions.part(),
+		Messages:              out.Context.Messages.part(),
+		HarnessCalls:          out.Context.HarnessCalls.part(),
+		Unknown:               out.Context.Unknown.part(),
+		PromptTokens:          out.Context.PromptTokens,
+		RequestsOverestimated: out.Context.RequestsOverestimated,
+		Above100k:             above100k,
+		Above200k:             above200k,
+		Compactions: usage.CompactionTotals{
+			Count:        out.Context.Compactions.Count,
+			TokensBefore: out.Context.Compactions.TokensBefore,
+			TokensAfter:  out.Context.Compactions.TokensAfter,
+		},
 	}
 	return report, nil
 }

@@ -29,8 +29,9 @@ type ModelTotals struct {
 
 // Report is what a user learns from Lucius, whichever way it is delivered.
 type Report struct {
-	Models []ModelTotals
-	Period Period
+	Models  []ModelTotals
+	Period  Period
+	Context ContextTotals
 }
 
 // Period is the span of time a report covers: requests that finished at or

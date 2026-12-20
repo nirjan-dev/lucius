@@ -29,12 +29,12 @@ The working directory a **Session** ran in.
 _Avoid_: repo, workspace, folder
 
 **Request**:
-One model call inside a **Session**, with its tokens, cost and **Context snapshot**.
+One model call inside a **Session**, with its tokens, cost and **Context composition**.
 _Avoid_: turn, message, call
 
-**Helper call**:
-A **Request** the **Harness** makes for itself rather than for the conversation (titles, recaps, compaction, completion probes), labelled with its purpose.
-_Avoid_: side call, oneshot, model usage
+**Harness call**:
+A **Request** the **Harness** makes for itself rather than as a turn of the **Session**, labelled with its purpose and a category: feature (next-prompt prediction, recaps, titles, progress probes), tool (a tool's own model call, such as web search) or maintenance (**Compaction**).
+_Avoid_: helper call, background call, side call, oneshot, model usage
 
 **Tool call**:
 One use of a tool by the model inside a **Session**, with whether it failed and how much output it returned.
@@ -47,9 +47,29 @@ _Avoid_: skill use, skill call
 **Compaction**:
 The point where a **Harness** shrinks a **Session**'s context, recorded with tokens before and after.
 
-**Context snapshot**:
-How a **Request**'s prompt tokens divide into tool schemas, other non-message context and conversation.
-_Avoid_: context breakdown, context usage
+**Context composition**:
+How a **Request**'s prompt tokens divide into **Tool definitions**, **Instructions** and **Messages**, as the **Harness** estimated them; only the total is measured.
+_Avoid_: context snapshot, context breakdown, context usage, prompt metadata
+
+**Tool definitions**:
+The part of a prompt that describes the tools the model may call.
+_Avoid_: tool schemas
+
+**Instructions**:
+The part of a prompt sent ahead of any message: the **Harness**'s own system prompt, instruction files such as AGENTS.md and rules, and the list of skills.
+_Avoid_: system prompt, non-message context, codified context
+
+**Messages**:
+The part of a prompt holding the **Session** so far: user prompts, model replies, **Tool calls** and their results.
+_Avoid_: conversation, history
+
+**Unknown prompt tokens**:
+The prompt tokens of **Requests** that are not **Harness calls** and have no **Context composition**, such as aborted requests or those from a **Harness** that records none.
+_Avoid_: not split, unmeasured, excluded
+
+**Overestimated request**:
+A **Request** whose estimated **Tool definitions** and **Instructions** exceed its measured prompt tokens, leaving a negative **Messages** part.
+_Avoid_: negative conversation
 
 ## Delivery
 

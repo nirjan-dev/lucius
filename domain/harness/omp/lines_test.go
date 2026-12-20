@@ -27,11 +27,36 @@ const (
 	assistantMedium1 = `{"type":"message","id":"e8","parentId":"e7","timestamp":"2026-11-02T10:02:05.000Z","message":{"role":"assistant","provider":"acme","model":"medium-1","usage":{"input":700,"output":150,"cacheRead":2000,"cacheWrite":300,"cost":{"total":0.00405}}}}`
 )
 
-// Helper calls: model_usage entries. Unlike assistant messages, provider,
+// Requests with and without a context composition. omp writes a
+// contextSnapshot on every request that finished (stopReason toolUse or
+// stop) and none on aborted or failed ones. Its promptTokens equals input +
+// cacheRead + cacheWrite; nonMessageTokens includes toolSchemaTokens.
+const (
+	// assistantLarge1's usage (prompt 4400) with a snapshot: tool definitions
+	// 2200, instructions 3520 - 2200 = 1320, so messages 4400 - 3520 = 880;
+	// exactly 50%, 30% and 20%.
+	assistantLarge1WithSnapshot = `{"type":"message","id":"c4","parentId":"e3","timestamp":"2026-11-02T10:00:30.000Z","message":{"role":"assistant","provider":"acme","model":"large-1","usage":{"input":1000,"output":200,"cacheRead":3000,"cacheWrite":400,"cost":{"total":0.014}},"stopReason":"toolUse","contextSnapshot":{"promptTokens":4400,"nonMessageTokens":3520,"toolSchemaTokens":2200,"compactionEpoch":0}}}`
+	// assistantMedium1's usage (prompt 3000) on a model that loads tool
+	// schemas on demand: tool definitions 0, instructions 2500, messages 500.
+	assistantMedium1NoToolSchemas = `{"type":"message","id":"c8","parentId":"e7","timestamp":"2026-11-02T10:02:05.000Z","message":{"role":"assistant","provider":"acme","model":"medium-1","usage":{"input":700,"output":150,"cacheRead":2000,"cacheWrite":300,"cost":{"total":0.00405}},"stopReason":"stop","contextSnapshot":{"promptTokens":3000,"nonMessageTokens":2500,"toolSchemaTokens":0,"compactionEpoch":0}}}`
+	// acme/large-1 at 10:01:20, aborted after sending its prompt: input 300,
+	// nothing else; cost $0.0015; no snapshot.
+	assistantLarge1Aborted = `{"type":"message","id":"c6","parentId":"e5","timestamp":"2026-11-02T10:01:20.000Z","message":{"role":"assistant","content":[],"provider":"acme","model":"large-1","usage":{"input":300,"output":0,"cacheRead":0,"cacheWrite":0,"cost":{"total":0.0015}},"stopReason":"aborted","errorMessage":"Request was aborted"}}`
+)
+
+// Compactions: compaction entries, in omp 19.6.0's real shape. tokensBefore
+// is the provider's count of the last request (prompt plus output);
+// tokensAfter is omp's estimate. The summary is model-written text.
+const (
+	// At 10:02:20, after harnessCallSmall1: before 4650, after 1200.
+	compaction1 = `{"type":"compaction","id":"c10","parentId":"e9","timestamp":"2026-11-02T10:02:20.000Z","shortSummary":"Added a price filter to the product list.","firstKeptEntryId":"e6","tokensBefore":4650,"tokensAfter":1200,"method":"snapcompact","fromExtension":false}`
+)
+
+// Harness calls: model_usage entries. Unlike assistant messages, provider,
 // model and usage sit at the top level of the line, not under "message".
 const (
 	// acme/small-1 at 10:02:10, purpose title: input 600, output 20, no cache; cost $0.0007.
-	helperSmall1 = `{"type":"model_usage","id":"e9","parentId":"e8","timestamp":"2026-11-02T10:02:10.000Z","purpose":"title","provider":"acme","model":"small-1","usage":{"input":600,"output":20,"cacheRead":0,"cacheWrite":0,"cost":{"total":0.0007}},"completion":{"reply":"<title>Add price filter</title>"}}`
+	harnessCallSmall1 = `{"type":"model_usage","id":"e9","parentId":"e8","timestamp":"2026-11-02T10:02:10.000Z","purpose":"title","provider":"acme","model":"small-1","usage":{"input":600,"output":20,"cacheRead":0,"cacheWrite":0,"cost":{"total":0.0007}},"completion":{"reply":"<title>Add price filter</title>"}}`
 )
 
 // Requests whose entry timestamp and message timestamp (epoch milliseconds)
@@ -62,10 +87,22 @@ const (
 	result   = `{"type":"message","id":"e7","parentId":"e6","message":{"role":"toolResult","toolCallId":"call_01","toolName":"read","content":[{"type":"text","text":"export const price = 100;"}],"isError":false}}`
 )
 
+// A user prompt and a tool result with their times, as omp writes them in
+// real sessions: same type as an assistant reply ("message"), other roles.
+const (
+	userAt   = `{"type":"message","id":"u1","parentId":"e2","timestamp":"2026-11-02T10:00:20.000Z","message":{"role":"user","content":[{"type":"text","text":"Add a price filter."}]}}`
+	resultAt = `{"type":"message","id":"u2","parentId":"e5","timestamp":"2026-11-02T10:00:40.000Z","message":{"role":"toolResult","toolCallId":"call_01","toolName":"read","content":[{"type":"text","text":"export const price = 100;"}],"isError":false}}`
+)
+
 // Malformed lines.
 const (
 	truncated = `{"type":"message","id":"e9","parentId":"e8","message":{"role":"assis` // cut off mid-write
 	notJSON   = `this is not json`
+
+	// Valid JSON with a known type and a usable time, but a field that isn't
+	// the number Lucius reads.
+	assistantTextInput   = `{"type":"message","id":"m1","parentId":"e3","timestamp":"2026-11-02T10:01:00.000Z","message":{"role":"assistant","provider":"acme","model":"medium-1","usage":{"input":"lots","output":150,"cacheRead":2000,"cacheWrite":300,"cost":{"total":0.00405}}}}`
+	compactionTextTokens = `{"type":"compaction","id":"m2","parentId":"e9","timestamp":"2026-11-02T10:02:30.000Z","tokensBefore":"many","tokensAfter":1200}`
 )
 
 // longToolResult is a tool result line of at least size bytes. Real sessions

@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,9 +15,12 @@ import (
 	"github.com/nirjan-dev/lucius/domain/usage"
 )
 
+// emptyContextJSON is the context section of a report with no requests.
+const emptyContextJSON = `"context":{"tool_definitions":{"tokens":0,"share_bps":0,"requests":0},"instructions":{"tokens":0,"share_bps":0,"requests":0},"messages":{"tokens":0,"share_bps":0,"requests":0},"harness_calls":{"tokens":0,"share_bps":0,"requests":0},"unknown":{"tokens":0,"share_bps":0,"requests":0},"prompt_tokens":0,"requests_overestimated":0,"above_100k":{"requests":0,"prompt_tokens":0,"share_bps":0,"cost_usd":0},"above_200k":{"requests":0,"prompt_tokens":0,"share_bps":0,"cost_usd":0},"compactions":{"count":0,"tokens_before":0,"tokens_after":0}}`
+
 // emptyModelsCLIOutput is what report prints when the built report has no
 // models and covers all time.
-const emptyModelsCLIOutput = `{"models":[],"period":{"from":null,"to":null}}` + "\n"
+const emptyModelsCLIOutput = `{"models":[],"period":{"from":null,"to":null},` + emptyContextJSON + "}\n"
 
 func TestReport(t *testing.T) {
 	dir := t.TempDir()
@@ -151,7 +155,7 @@ func TestReportPrintsTheBuiltReport(t *testing.T) {
 	assert.NoError(t, err)
 
 	assert.Equal(t,
-		`{"models":[{"model":"acme/large-1","requests":1,"input_tokens":1000,"output_tokens":0,"cache_read_tokens":0,"cache_write_tokens":0,"total_tokens":1000,"cost_usd":0.09965,"cache_hit_rate_bps":5679}],"period":{"from":null,"to":null}}`+"\n",
+		`{"models":[{"model":"acme/large-1","requests":1,"input_tokens":1000,"output_tokens":0,"cache_read_tokens":0,"cache_write_tokens":0,"total_tokens":1000,"cost_usd":0.09965,"cache_hit_rate_bps":5679}],"period":{"from":null,"to":null},`+emptyContextJSON+"}\n",
 		out.String())
 }
 
@@ -211,4 +215,111 @@ type StubReportBuilder struct {
 func (s *StubReportBuilder) BuildReport(sessions fs.FS, period usage.Period) (usage.Report, error) {
 	s.Sessions, s.Period = sessions, period
 	return s.Report, s.Err
+}
+
+func TestReportPrintsATable(t *testing.T) {
+	from := time.Date(2026, 12, 15, 9, 30, 0, 0, time.UTC)
+	to := time.Date(2026, 12, 15, 10, 30, 1, 0, time.UTC)
+	cases := []struct {
+		name   string
+		report usage.Report
+		want   string
+	}{
+		{
+			name: "a report with models, context, size bands and a compaction",
+			report: usage.Report{
+				Period: usage.Period{From: &from, To: &to},
+				Models: []usage.ModelTotals{
+					{Model: "acme/large-1", Requests: 5, Input: 12345, Output: 2000, CacheRead: 1234567, CacheWrite: 4000, TotalTokens: 1252912, Cost: 1_234_500_000, CacheHitRate: 9868},
+					{Model: "acme/small-1", Requests: 1, Input: 600, Output: 20, TotalTokens: 620, Cost: 700_000},
+				},
+				Context: usage.ContextTotals{
+					ToolDefinitions:       usage.ContextPart{Tokens: 300_000, Share: 2000, Requests: 12},
+					Instructions:          usage.ContextPart{Tokens: 225_000, Share: 1500, Requests: 12},
+					Messages:              usage.ContextPart{Tokens: 825_000, Share: 5500, Requests: 12},
+					HarnessCalls:          usage.ContextPart{Tokens: 150_000, Share: 1000, Requests: 3},
+					Unknown:               usage.ContextPart{Requests: 1},
+					PromptTokens:          1_500_000,
+					RequestsOverestimated: 1,
+					Above100k:             usage.SizeBand{Requests: 6, PromptTokens: 900_000, Share: 6000, Cost: 2_500_000_000},
+					Above200k:             usage.SizeBand{Requests: 2, PromptTokens: 450_000, Share: 3000, Cost: 1_250_000_000},
+					Compactions:           usage.CompactionTotals{Count: 1, TokensBefore: 7400, TokensAfter: 6550},
+				},
+			},
+			want: `
+Period: 2026-12-15 09:30:00 UTC to 2026-12-15 10:30:01 UTC
+
+MODELS
+Model         Requests   Input  Output  Cache read  Cache write  Total tokens     Cost  Cache hit
+acme/large-1         5  12,345   2,000   1,234,567        4,000     1,252,912  $1.2345      98.7%
+acme/small-1         1     600      20           0            0           620  $0.0007       0.0%
+
+CONTEXT: prompt tokens by category
+Category             Tokens  Share  Requests
+Tool definitions    300,000  20.0%        12
+Instructions        225,000  15.0%        12
+Messages            825,000  55.0%        12
+Harness calls       150,000  10.0%         3
+Unknown                   0   0.0%         1
+Prompt            1,500,000
+Tool definitions, instructions and messages are the harness's estimates; prompt is measured.
+Overestimated requests: 1
+
+Prompt size  Requests  Prompt tokens  Share   Cost
+Above 100k          6        900,000  60.0%   $2.5
+Above 200k          2        450,000  30.0%  $1.25
+
+Compactions: 1 (7,400 tokens before, 6,550 after, as the harness recorded them)
+`,
+		},
+		{
+			name:   "an empty all-time report still shows every row",
+			report: usage.Report{},
+			want: `
+Period: all time
+
+MODELS
+No requests in this period.
+
+CONTEXT: prompt tokens by category
+Category          Tokens  Share  Requests
+Tool definitions       0   0.0%         0
+Instructions           0   0.0%         0
+Messages               0   0.0%         0
+Harness calls          0   0.0%         0
+Unknown                0   0.0%         0
+Prompt                 0
+Tool definitions, instructions and messages are the harness's estimates; prompt is measured.
+Overestimated requests: 0
+
+Prompt size  Requests  Prompt tokens  Share  Cost
+Above 100k          0              0   0.0%    $0
+Above 200k          0              0   0.0%    $0
+
+Compactions: 0
+`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			stub := &StubReportBuilder{Report: tc.report}
+			var out bytes.Buffer
+			app := cli.App{Out: &out, BuildReport: stub.BuildReport}
+
+			assert.NoError(t, app.Run([]string{"report", "--local", t.TempDir(), "--format", "table"}))
+			assert.Equal(t, strings.TrimPrefix(tc.want, "\n"), out.String())
+		})
+	}
+}
+
+func TestReportTableGroupsNegativeTokens(t *testing.T) {
+	// Messages goes negative when overestimated requests outweigh the rest.
+	stub := &StubReportBuilder{Report: usage.Report{Context: usage.ContextTotals{
+		Messages: usage.ContextPart{Tokens: -1250, Requests: 1},
+	}}}
+	var out bytes.Buffer
+	app := cli.App{Out: &out, BuildReport: stub.BuildReport}
+
+	assert.NoError(t, app.Run([]string{"report", "--local", t.TempDir(), "--format", "table"}))
+	assert.Contains(t, out.String(), "Messages          -1,250   0.0%         1\n")
 }

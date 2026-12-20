@@ -1,0 +1,152 @@
+package omp
+
+import (
+	"encoding/json"
+	"math"
+	"time"
+
+	"github.com/nirjan-dev/lucius/domain/usage"
+)
+
+// sessionEntry is a line of an omp session file that Lucius reads: exactly
+// one of the kinds below. Each kind declares only the fields omp writes for
+// it, and none can hold text, so prompts, replies and tool output are never
+// decoded.
+//
+//sumtype:decl
+type sessionEntry interface{ sessionEntry() }
+
+// sessionHeader is the line that starts a session (type "session").
+type sessionHeader struct{}
+
+// assistantReply is a request the session made (type "message", role
+// "assistant").
+type assistantReply struct {
+	Message struct {
+		Provider        string
+		Model           string
+		Usage           entryUsage
+		ContextSnapshot *contextSnapshot // nil on aborted and failed replies
+	}
+}
+
+// harnessCall is a request omp made for itself (type "model_usage").
+type harnessCall struct {
+	Purpose  string // a label omp writes, such as "title"
+	Provider string
+	Model    string
+	Usage    entryUsage
+}
+
+// compactionEntry is a point where omp shrank the session's context (type
+// "compaction").
+type compactionEntry struct {
+	TokensBefore int64
+	TokensAfter  int64
+}
+
+func (sessionHeader) sessionEntry()   {}
+func (assistantReply) sessionEntry()  {}
+func (harnessCall) sessionEntry()     {}
+func (compactionEntry) sessionEntry() {}
+
+// envelope is the part of every line that says which kind it is and when
+// omp wrote it.
+type envelope struct {
+	Type      string
+	Timestamp time.Time
+	Message   struct{ Role string }
+}
+
+// decodeEntry reads a line as the kind its envelope names, with the line's
+// time. ok is false for kinds Lucius doesn't read, for lines without a usable
+// time, and for lines that aren't valid for their kind.
+func decodeEntry(line []byte) (entry sessionEntry, at time.Time, ok bool) {
+	var e envelope
+	if json.Unmarshal(line, &e) != nil || e.Timestamp.IsZero() {
+		return nil, time.Time{}, false
+	}
+	switch {
+	case e.Type == "session":
+		return sessionHeader{}, e.Timestamp, true
+	case e.Type == "message" && e.Message.Role == "assistant":
+		entry, ok = decodeAs[assistantReply](line)
+	case e.Type == "model_usage":
+		entry, ok = decodeAs[harnessCall](line)
+	case e.Type == "compaction":
+		entry, ok = decodeAs[compactionEntry](line)
+	}
+	return entry, e.Timestamp, ok
+}
+
+// decodeAs reads a line as the kind T.
+func decodeAs[T sessionEntry](line []byte) (sessionEntry, bool) {
+	var kind T
+	if err := json.Unmarshal(line, &kind); err != nil {
+		return nil, false
+	}
+	return kind, true
+}
+
+// request is the reply in domain terms, with its context composition.
+func (r assistantReply) request() usage.Request {
+	request := toRequest(r.Message.Provider, r.Message.Model, r.Message.Usage)
+	request.Composition = r.Message.ContextSnapshot.composition()
+	return request
+}
+
+// request is the harness call in domain terms, with its purpose.
+func (c harnessCall) request() usage.Request {
+	request := toRequest(c.Provider, c.Model, c.Usage)
+	request.Purpose = c.Purpose
+	return request
+}
+
+// compaction is the entry in domain terms: omp's tokens before and after.
+func (c compactionEntry) compaction() usage.Compaction {
+	return usage.Compaction{TokensBefore: c.TokensBefore, TokensAfter: c.TokensAfter}
+}
+
+// toRequest builds a Request from the fields assistant replies and harness
+// calls share; they only differ in where those fields sit in the line.
+func toRequest(provider, model string, u entryUsage) usage.Request {
+	return usage.Request{
+		Model:      provider + "/" + model,
+		Input:      u.Input,
+		Output:     u.Output,
+		CacheRead:  u.CacheRead,
+		CacheWrite: u.CacheWrite,
+		Cost:       usage.NanoUSD(math.Round(u.Cost.Total * 1e9)),
+	}
+}
+
+// contextSnapshot is how omp splits a request's prompt: nonMessageTokens is
+// everything sent ahead of the messages, tool schemas included.
+type contextSnapshot struct {
+	NonMessageTokens int64
+	ToolSchemaTokens int64
+}
+
+// composition is the snapshot in domain terms, or nil when there is none:
+// the tool schemas are the tool definitions, and the rest of the non-message
+// tokens are the instructions.
+func (s *contextSnapshot) composition() *usage.Composition {
+	if s == nil {
+		return nil
+	}
+	return &usage.Composition{
+		ToolDefinitions: s.ToolSchemaTokens,
+		Instructions:    s.NonMessageTokens - s.ToolSchemaTokens,
+	}
+}
+
+// entryUsage is a request's tokens and cost, as omp writes them.
+type entryUsage struct {
+	Input      int64
+	Output     int64
+	CacheRead  int64
+	CacheWrite int64
+	Cost       struct {
+		Total float64 // USD, as omp priced the request
+	}
+}

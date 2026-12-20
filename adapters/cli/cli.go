@@ -61,8 +61,44 @@ func parseSince(value string) (time.Duration, error) {
 // reportOutput is what `lucius report --format json` prints: the CLI's output
 // contract, separate from the domain's types.
 type reportOutput struct {
-	Models []modelOutput `json:"models"`
-	Period periodOutput  `json:"period"`
+	Models  []modelOutput `json:"models"`
+	Period  periodOutput  `json:"period"`
+	Context contextOutput `json:"context"`
+}
+
+// contextOutput is the context section: five categories of prompt tokens that
+// add up to prompt_tokens, the overestimated requests, the size bands and the
+// compactions.
+type contextOutput struct {
+	ToolDefinitions       contextPartOutput `json:"tool_definitions"`
+	Instructions          contextPartOutput `json:"instructions"`
+	Messages              contextPartOutput `json:"messages"`
+	HarnessCalls          contextPartOutput `json:"harness_calls"`
+	Unknown               contextPartOutput `json:"unknown"`
+	PromptTokens          int64             `json:"prompt_tokens"`
+	RequestsOverestimated int               `json:"requests_overestimated"`
+	Above100k             sizeBandOutput    `json:"above_100k"`
+	Above200k             sizeBandOutput    `json:"above_200k"`
+	Compactions           compactionsOutput `json:"compactions"`
+}
+
+type sizeBandOutput struct {
+	Requests     int         `json:"requests"`
+	PromptTokens int64       `json:"prompt_tokens"`
+	Share        int64       `json:"share_bps"`
+	Cost         json.Number `json:"cost_usd"`
+}
+
+type contextPartOutput struct {
+	Tokens   int64 `json:"tokens"`
+	Share    int64 `json:"share_bps"`
+	Requests int   `json:"requests"`
+}
+
+type compactionsOutput struct {
+	Count        int   `json:"count"`
+	TokensBefore int64 `json:"tokens_before"`
+	TokensAfter  int64 `json:"tokens_after"`
 }
 
 // periodOutput is the span of time the report covers, in RFC 3339; an open
@@ -86,8 +122,9 @@ type modelOutput struct {
 
 func newReportOutput(r usage.Report) reportOutput {
 	out := reportOutput{
-		Models: []modelOutput{}, // [] rather than null when empty
-		Period: periodOutput{From: r.Period.From, To: r.Period.To},
+		Models:  []modelOutput{}, // [] rather than null when empty
+		Period:  periodOutput{From: r.Period.From, To: r.Period.To},
+		Context: newContextOutput(r.Context),
 	}
 	for _, m := range r.Models {
 		out.Models = append(out.Models, modelOutput{
@@ -103,6 +140,33 @@ func newReportOutput(r usage.Report) reportOutput {
 		})
 	}
 	return out
+}
+
+func newContextOutput(c usage.ContextTotals) contextOutput {
+	return contextOutput{
+		ToolDefinitions:       newContextPartOutput(c.ToolDefinitions),
+		Instructions:          newContextPartOutput(c.Instructions),
+		Messages:              newContextPartOutput(c.Messages),
+		HarnessCalls:          newContextPartOutput(c.HarnessCalls),
+		Unknown:               newContextPartOutput(c.Unknown),
+		PromptTokens:          c.PromptTokens,
+		RequestsOverestimated: c.RequestsOverestimated,
+		Above100k:             newSizeBandOutput(c.Above100k),
+		Above200k:             newSizeBandOutput(c.Above200k),
+		Compactions: compactionsOutput{
+			Count:        c.Compactions.Count,
+			TokensBefore: c.Compactions.TokensBefore,
+			TokensAfter:  c.Compactions.TokensAfter,
+		},
+	}
+}
+
+func newContextPartOutput(p usage.ContextPart) contextPartOutput {
+	return contextPartOutput{Tokens: p.Tokens, Share: int64(p.Share), Requests: p.Requests}
+}
+
+func newSizeBandOutput(b usage.SizeBand) sizeBandOutput {
+	return sizeBandOutput{Requests: b.Requests, PromptTokens: b.PromptTokens, Share: int64(b.Share), Cost: json.Number(dollars(b.Cost))}
 }
 
 // dollars writes an amount exactly, without float64: 99650000 nano-dollars is
@@ -122,7 +186,7 @@ func dollars(n usage.NanoUSD) string {
 const HelpText = `Usage: lucius <command>
 
 Commands:
-  report    print the usage report (--local <sessions dir> [--format json] [--since <period>])
+  report    print the usage report (--local <sessions dir> [--format json|table] [--since <period>])
   version   print the version
   help      show this help
 `
@@ -152,7 +216,7 @@ func (a *App) handleReportCommand(args []string) error {
 	flags.SetOutput(io.Discard)
 
 	local := flags.String("local", "", "sessions directory to report on")
-	format := flags.String("format", "json", "output format: json")
+	format := flags.String("format", "json", "output format: json or table")
 	var ago time.Duration
 	flags.Func("since", "report only the last period: "+sinceChoices(), func(value string) (err error) {
 		ago, err = parseSince(value)
@@ -166,7 +230,7 @@ func (a *App) handleReportCommand(args []string) error {
 	if *local == "" {
 		return errors.New("report: --local is required")
 	}
-	if *format != "json" {
+	if *format != "json" && *format != "table" {
 		return fmt.Errorf("report: unsupported format %q", *format)
 	}
 
@@ -189,9 +253,12 @@ func (a *App) handleReportCommand(args []string) error {
 	}
 
 	sessions := os.DirFS(*local)
-	output, err := a.BuildReport(sessions, period)
+	report, err := a.BuildReport(sessions, period)
 	if err != nil {
 		return err
 	}
-	return json.NewEncoder(a.Out).Encode(newReportOutput(output))
+	if *format == "table" {
+		return writeTable(a.Out, report)
+	}
+	return json.NewEncoder(a.Out).Encode(newReportOutput(report))
 }

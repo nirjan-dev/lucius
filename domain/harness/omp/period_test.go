@@ -13,8 +13,8 @@ import (
 
 func TestReportForAPeriod(t *testing.T) {
 	// header1 at 10:00:00, then large-1 at 10:00:30, large-1 at 10:01:20,
-	// medium-1 at 10:02:05 and the small-1 helper call at 10:02:10.
-	session := fstest.MapFS{mainSessionPath: file(header1, assistantLarge1, assistantLarge2, assistantMedium1, helperSmall1)}
+	// medium-1 at 10:02:05 and the small-1 harness call at 10:02:10.
+	session := fstest.MapFS{mainSessionPath: file(header1, assistantLarge1, assistantLarge2, assistantMedium1, harnessCallSmall1)}
 
 	cases := []struct {
 		name       string
@@ -47,7 +47,7 @@ func TestReportForAPeriod(t *testing.T) {
 			wantModels: []usage.ModelTotals{large2Totals, medium1Totals},
 		},
 		{
-			name:       "a helper call counts by its own time",
+			name:       "a harness call counts by its own time",
 			sessions:   session,
 			period:     usage.Period{From: nov2At("10:02:06.000")},
 			wantModels: []usage.ModelTotals{small1Totals},
@@ -75,8 +75,9 @@ func TestReportForAPeriod(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := omp.Report(tc.sessions, tc.period)
 			assert.NoError(t, err)
+			assert.Equal(t, tc.wantModels, got.Models)
 			// The report says which period it covers: the one it was given.
-			assert.Equal(t, usage.Report{Models: tc.wantModels, Period: tc.period}, got)
+			assert.Equal(t, tc.period, got.Period)
 			assert.Equal(t, tc.wantModels == nil, got.Models == nil, "Models is nil")
 		})
 	}
