@@ -16,6 +16,7 @@ import (
 // percent to one decimal place, and costs exact.
 func writeTable(w io.Writer, r usage.Report) error {
 	c := r.Context
+	sessions, sessionContext := sessionTables(r.Sessions)
 	sections := []string{
 		"Period: " + periodText(r.Period),
 		"",
@@ -56,7 +57,10 @@ func writeTable(w io.Writer, r usage.Report) error {
 		sessionGroupsTable("Project", r.SessionGroups.ByProject, noSessions),
 		"",
 		"SESSIONS",
-		sessionsTable(r.Sessions),
+		sessions,
+		"",
+		"SESSION CONTEXT",
+		sessionContext,
 	}
 	_, err := io.WriteString(w, strings.Join(sections, "\n")+"\n")
 	return err
@@ -143,25 +147,31 @@ func sessionGroupsTable(column string, groups []usage.SessionGroupTotals, empty 
 		return empty
 	}
 	rows := make([][]string, len(groups)+1)
-	rows[0] = []string{column, "Sessions", "Requests", "Cost"}
+	rows[0] = []string{column, "Sessions", "Requests", "Cost", "Starts", "Start-up tokens", "Mean per start"}
 	for i, group := range groups {
 		rows[i+1] = []string{
 			cmp.Or(group.Name, "Unknown"),
 			groupDigits(int64(group.Sessions)),
 			groupDigits(int64(group.Requests)),
 			"$" + dollars(group.Cost),
+			groupDigits(int64(group.StartupSessions)),
+			groupDigits(group.StartupPromptTokens),
+			meanTokens(group.MeanStartupPromptTokens),
 		}
 	}
 	return alignedTable(rows)
 }
 
-func sessionsTable(sessions []usage.SessionTotals) string {
+// Both tables use the same ID labels and own-cost order.
+func sessionTables(sessions []usage.SessionTotals) (summary, context string) {
 	if len(sessions) == 0 {
-		return noSessions
+		return noSessions, noSessions
 	}
 	ids := sessionIDSuffixes(sessions)
 	rows := make([][]string, len(sessions)+1)
 	rows[0] = []string{"ID", "Parent", "Project", "Kind", "Agent", "Started UTC", "Requests", "Total tokens", "Cost", "Including subagents"}
+	prompts := make([][]string, len(sessions)+1)
+	prompts[0] = []string{"ID", "Start-up prompt tokens", "Peak prompt tokens"}
 	for i := range sessions {
 		t := &sessions[i]
 		s := &t.Session
@@ -175,15 +185,24 @@ func sessionsTable(sessions []usage.SessionTotals) string {
 		if t.CostIncludingSubagents != t.Cost {
 			including = "$" + dollars(t.CostIncludingSubagents)
 		}
+		id := ids[s.ID]
 		rows[i+1] = []string{
-			ids[s.ID], parent, cmp.Or(s.Project, "Unknown"), string(s.Kind), agent,
+			id, parent, cmp.Or(s.Project, "Unknown"), string(s.Kind), agent,
 			s.StartedAt.UTC().Format(time.DateTime),
 			groupDigits(int64(t.Requests)),
 			groupDigits(t.TotalTokens),
 			cost, including,
 		}
+		prompts[i+1] = []string{id, tokenCount(t.StartupPromptTokens), tokenCount(t.PeakPromptTokens)}
 	}
-	return alignedTable(rows)
+	return alignedTable(rows), alignedTable(prompts)
+}
+
+func tokenCount(tokens *int64) string {
+	if tokens == nil {
+		return "-"
+	}
+	return groupDigits(*tokens)
 }
 
 // sessionIDSuffixes gives each distinct ID one label across both columns,
@@ -267,9 +286,23 @@ func alignedTable(rows [][]string) string {
 // groupDigits writes n with a comma between each group of three digits:
 // 1234567 is "1,234,567".
 func groupDigits(n int64) string {
-	digits := strconv.FormatInt(n, 10)
+	return groupInteger(strconv.FormatInt(n, 10))
+}
+
+func meanTokens(mean *float64) string {
+	if mean == nil {
+		return "-"
+	}
+	whole, fraction, _ := strings.Cut(strconv.FormatFloat(*mean, 'f', 1, 64), ".")
+	return groupInteger(whole) + "." + fraction
+}
+
+func groupInteger(digits string) string {
+	if len(digits) <= 3 {
+		return digits
+	}
 	sign := ""
-	if n < 0 {
+	if digits[0] == '-' {
 		sign, digits = "-", digits[1:]
 	}
 	var b strings.Builder

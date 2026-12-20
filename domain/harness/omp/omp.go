@@ -70,7 +70,7 @@ func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usag
 
 	reader := bufio.NewReader(openedFile)
 	var session *usage.Session
-	var legacyParent bool
+	var legacyParent, firstAssistant bool
 	for {
 		readLine, err := reader.ReadBytes('\n')
 		if errors.Is(err, io.EOF) {
@@ -101,14 +101,17 @@ func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usag
 			entries.Sessions = append(entries.Sessions, e.session(at))
 			session = &entries.Sessions[len(entries.Sessions)-1]
 			legacyParent = e.legacyParent()
+			firstAssistant = true
 		case sessionInit:
 			if session != nil {
 				e.applyTo(session, legacyParent)
 			}
 		case assistantReply:
 			if count {
-				entries.Requests = append(entries.Requests, e.request(session.ID))
+				entries.Requests = append(entries.Requests, e.request(session.ID, firstAssistant))
 			}
+			// An earlier reply outside the period still used the session's start-up prompt.
+			firstAssistant = false
 		case harnessCall:
 			if count {
 				entries.Requests = append(entries.Requests, e.request(session.ID))

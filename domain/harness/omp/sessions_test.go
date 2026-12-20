@@ -59,6 +59,39 @@ func TestReportSessionGroups(t *testing.T) {
 	assert.Equal(t, want, got.SessionGroups)
 }
 
+func TestReportSessionGroupsExcludeStartsBeforeThePeriod(t *testing.T) {
+	sessions := fstest.MapFS{
+		mainSessionPath:              file(header1, assistantLarge1, assistantLarge2),
+		sessionDir + "Explore.jsonl": file(taskHeader, initScout, assistantMedium1, harnessCallSmall1),
+	}
+	got, err := omp.Report(sessions, usage.Period{From: nov2At("10:01:20.000")})
+	assert.NoError(t, err)
+
+	// Both sessions were active in shop, but only the scout started work in the period.
+	want := usage.SessionGroups{
+		ByKind: []usage.SessionGroupTotals{
+			{Name: "main", Sessions: 1, Requests: 1, Cost: 7_312_500},
+			{
+				Name: "subagent", Sessions: 1, Requests: 2, Cost: 4_750_000,
+				StartupSessions: 1, StartupPromptTokens: 3000, MeanStartupPromptTokens: new(3000.0),
+			},
+		},
+		ByAgent: []usage.SessionGroupTotals{
+			{
+				Name: "CodeScout", Sessions: 1, Requests: 2, Cost: 4_750_000,
+				StartupSessions: 1, StartupPromptTokens: 3000, MeanStartupPromptTokens: new(3000.0),
+			},
+		},
+		ByProject: []usage.SessionGroupTotals{
+			{
+				Name: "shop", Sessions: 2, Requests: 3, Cost: 12_062_500,
+				StartupSessions: 1, StartupPromptTokens: 3000, MeanStartupPromptTokens: new(3000.0),
+			},
+		},
+	}
+	assert.Equal(t, want, got.SessionGroups)
+}
+
 func TestReportNestedSessions(t *testing.T) {
 	const scoutPath = sessionDir + "Explore.jsonl"
 	reviewHeader := taskWithParent("s4", "/sessions/"+scoutPath)
@@ -83,9 +116,18 @@ func TestReportNestedSessions(t *testing.T) {
 		got, err := omp.Report(sessions, usage.Period{})
 		assert.NoError(t, err)
 		want := []usage.SessionTotals{
-			{Session: scout, Requests: 1, TotalTokens: 4600, Cost: 14_000_000, CostIncludingSubagents: 18_750_000},
-			{Session: shop, Requests: 1, TotalTokens: 4650, Cost: 7_312_500, CostIncludingSubagents: 26_062_500},
-			{Session: reviewer, Requests: 2, TotalTokens: 3770, Cost: 4_750_000, CostIncludingSubagents: 4_750_000},
+			{
+				Session: scout, Requests: 1, TotalTokens: 4600, Cost: 14_000_000, CostIncludingSubagents: 18_750_000,
+				StartupPromptTokens: new(int64(4400)), PeakPromptTokens: new(int64(4400)),
+			},
+			{
+				Session: shop, Requests: 1, TotalTokens: 4650, Cost: 7_312_500, CostIncludingSubagents: 26_062_500,
+				StartupPromptTokens: new(int64(4550)), PeakPromptTokens: new(int64(4550)),
+			},
+			{
+				Session: reviewer, Requests: 2, TotalTokens: 3770, Cost: 4_750_000, CostIncludingSubagents: 4_750_000,
+				StartupPromptTokens: new(int64(3000)), PeakPromptTokens: new(int64(3000)),
+			},
 		}
 		assert.Equal(t, want, got.Sessions)
 	})
@@ -96,8 +138,14 @@ func TestReportNestedSessions(t *testing.T) {
 		got, err := omp.Report(sessions, period)
 		assert.NoError(t, err)
 		want := []usage.SessionTotals{
-			{Session: shop, Requests: 1, TotalTokens: 4650, Cost: 7_312_500, CostIncludingSubagents: 11_362_500},
-			{Session: reviewer, Requests: 1, TotalTokens: 3150, Cost: 4_050_000, CostIncludingSubagents: 4_050_000},
+			{
+				Session: shop, Requests: 1, TotalTokens: 4650, Cost: 7_312_500, CostIncludingSubagents: 11_362_500,
+				StartupPromptTokens: new(int64(4550)), PeakPromptTokens: new(int64(4550)),
+			},
+			{
+				Session: reviewer, Requests: 1, TotalTokens: 3150, Cost: 4_050_000, CostIncludingSubagents: 4_050_000,
+				StartupPromptTokens: new(int64(3000)), PeakPromptTokens: new(int64(3000)),
+			},
 		}
 		assert.Equal(t, want, got.Sessions)
 	})
@@ -117,6 +165,7 @@ func TestReportSessions(t *testing.T) {
 	}
 	scoutTotals := usage.SessionTotals{
 		Session: scout, Requests: 1, TotalTokens: 3150, Cost: 4_050_000, CostIncludingSubagents: 4_050_000,
+		StartupPromptTokens: new(int64(3000)), PeakPromptTokens: new(int64(3000)),
 	}
 
 	cases := []struct {
@@ -125,10 +174,23 @@ func TestReportSessions(t *testing.T) {
 		want   []usage.SessionTotals
 	}{
 		{
+			name:   "a later peak does not change the first prompt",
+			period: usage.Period{To: nov2At("10:02:05.000")},
+			want: []usage.SessionTotals{
+				{
+					Session: shop, Requests: 2, TotalTokens: 9250, Cost: 21_312_500, CostIncludingSubagents: 21_312_500,
+					StartupPromptTokens: new(int64(4400)), PeakPromptTokens: new(int64(4550)),
+				},
+			},
+		},
+		{
 			name:   "the scout's work contributes only to the parent's cost including subagents",
 			period: usage.Period{From: nov2At("10:01:20.000")},
 			want: []usage.SessionTotals{
-				{Session: shop, Requests: 2, TotalTokens: 5270, Cost: 8_012_500, CostIncludingSubagents: 12_062_500},
+				{
+					Session: shop, Requests: 2, TotalTokens: 5270, Cost: 8_012_500, CostIncludingSubagents: 12_062_500,
+					PeakPromptTokens: new(int64(4550)), // start-up predates the period
+				},
 				scoutTotals,
 			},
 		},
@@ -136,6 +198,13 @@ func TestReportSessions(t *testing.T) {
 			name:   "the scout keeps its parent ID when only the scout was active",
 			period: usage.Period{From: nov2At("10:02:05.000"), To: nov2At("10:02:10.000")},
 			want:   []usage.SessionTotals{scoutTotals},
+		},
+		{
+			name:   "a title alone gives the parent a row but neither prompt measurement",
+			period: usage.Period{From: nov2At("10:02:10.000")},
+			want: []usage.SessionTotals{
+				{Session: shop, Requests: 1, TotalTokens: 620, Cost: 700_000, CostIncludingSubagents: 700_000},
+			},
 		},
 		{
 			name:   "a compaction alone does not give the parent a row",

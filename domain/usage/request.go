@@ -15,6 +15,9 @@ type Request struct {
 	// Purpose is what a harness call was for, such as "title"; empty for the
 	// session's own requests.
 	Purpose string
+	// FirstAssistant marks the session's first non-harness request in file
+	// order, before any period filter is applied.
+	FirstAssistant bool
 }
 
 // PromptTokens is everything the request sent the model: input + cache read +

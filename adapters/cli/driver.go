@@ -68,10 +68,13 @@ type reportJSON struct {
 }
 
 type sessionGroupJSON struct {
-	Name     string      `json:"name"`
-	Sessions int         `json:"sessions"`
-	Requests int         `json:"requests"`
-	Cost     json.Number `json:"cost_usd"`
+	Name                    string      `json:"name"`
+	Sessions                int         `json:"sessions"`
+	Requests                int         `json:"requests"`
+	Cost                    json.Number `json:"cost_usd"`
+	StartupSessions         int         `json:"startup_sessions"`
+	StartupPromptTokens     int64       `json:"startup_prompt_tokens"`
+	MeanStartupPromptTokens *float64    `json:"mean_startup_prompt_tokens"`
 }
 
 func decodeSessionGroups(key string, groups []sessionGroupJSON) ([]usage.SessionGroupTotals, error) {
@@ -82,10 +85,13 @@ func decodeSessionGroups(key string, groups []sessionGroupJSON) ([]usage.Session
 			return nil, fmt.Errorf("decode lucius report: session_groups.%s[%d].cost_usd: %w", key, i, err)
 		}
 		totals[i] = usage.SessionGroupTotals{
-			Name:     group.Name,
-			Sessions: group.Sessions,
-			Requests: group.Requests,
-			Cost:     cost,
+			Name:                    group.Name,
+			Sessions:                group.Sessions,
+			Requests:                group.Requests,
+			Cost:                    cost,
+			StartupSessions:         group.StartupSessions,
+			StartupPromptTokens:     group.StartupPromptTokens,
+			MeanStartupPromptTokens: group.MeanStartupPromptTokens,
 		}
 	}
 	return totals, nil
@@ -102,6 +108,8 @@ type sessionJSON struct {
 	TotalTokens            int64       `json:"total_tokens"`
 	Cost                   json.Number `json:"cost_usd"`
 	CostIncludingSubagents json.Number `json:"cost_including_subagents_usd"`
+	StartupPromptTokens    *int64      `json:"startup_prompt_tokens"`
+	PeakPromptTokens       *int64      `json:"peak_prompt_tokens"`
 }
 
 func (s sessionJSON) totals() (usage.SessionTotals, error) {
@@ -126,6 +134,8 @@ func (s sessionJSON) totals() (usage.SessionTotals, error) {
 		TotalTokens:            s.TotalTokens,
 		Cost:                   cost,
 		CostIncludingSubagents: costIncludingSubagents,
+		StartupPromptTokens:    s.StartupPromptTokens,
+		PeakPromptTokens:       s.PeakPromptTokens,
 	}, nil
 }
 

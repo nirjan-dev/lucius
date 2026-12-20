@@ -2,7 +2,7 @@ package usage_test
 
 import (
 	"maps"
-	"slices"
+	"reflect"
 	"testing"
 
 	"pgregory.net/rapid"
@@ -93,13 +93,13 @@ func TestPropertySessionsIgnoreInputOrder(t *testing.T) {
 
 		shuffled := f
 		shuffled.sessions = rapid.Permutation(f.sessions).Draw(t, "shuffled sessions")
-		if got := shuffled.totals(t); !slices.Equal(want, got) {
+		if got := shuffled.totals(t); !reflect.DeepEqual(want, got) {
 			t.Fatalf("session order changed the rows\noriginal: %+v\nshuffled: %+v", want, got)
 		}
 
 		shuffled = f
 		shuffled.requests = rapid.Permutation(f.requests).Draw(t, "shuffled requests")
-		if got := shuffled.totals(t); !slices.Equal(want, got) {
+		if got := shuffled.totals(t); !reflect.DeepEqual(want, got) {
 			t.Fatalf("request order changed the rows\noriginal: %+v\nshuffled: %+v", want, got)
 		}
 	})

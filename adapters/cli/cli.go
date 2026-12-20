@@ -76,10 +76,13 @@ type sessionGroupsOutput struct {
 }
 
 type sessionGroupOutput struct {
-	Name     string      `json:"name"`
-	Sessions int         `json:"sessions"`
-	Requests int         `json:"requests"`
-	Cost     json.Number `json:"cost_usd"`
+	Name                    string      `json:"name"`
+	Sessions                int         `json:"sessions"`
+	Requests                int         `json:"requests"`
+	Cost                    json.Number `json:"cost_usd"`
+	StartupSessions         int         `json:"startup_sessions"`
+	StartupPromptTokens     int64       `json:"startup_prompt_tokens"`
+	MeanStartupPromptTokens *float64    `json:"mean_startup_prompt_tokens"`
 }
 
 type sessionOutput struct {
@@ -93,6 +96,8 @@ type sessionOutput struct {
 	TotalTokens            int64       `json:"total_tokens"`
 	Cost                   json.Number `json:"cost_usd"`
 	CostIncludingSubagents json.Number `json:"cost_including_subagents_usd"`
+	StartupPromptTokens    *int64      `json:"startup_prompt_tokens"`
+	PeakPromptTokens       *int64      `json:"peak_prompt_tokens"`
 }
 
 type harnessCallOutput struct {
@@ -203,10 +208,13 @@ func newSessionGroupOutputs(groups []usage.SessionGroupTotals) []sessionGroupOut
 	out := make([]sessionGroupOutput, len(groups))
 	for i, group := range groups {
 		out[i] = sessionGroupOutput{
-			Name:     group.Name,
-			Sessions: group.Sessions,
-			Requests: group.Requests,
-			Cost:     json.Number(dollars(group.Cost)),
+			Name:                    group.Name,
+			Sessions:                group.Sessions,
+			Requests:                group.Requests,
+			Cost:                    json.Number(dollars(group.Cost)),
+			StartupSessions:         group.StartupSessions,
+			StartupPromptTokens:     group.StartupPromptTokens,
+			MeanStartupPromptTokens: group.MeanStartupPromptTokens,
 		}
 	}
 	return out
@@ -223,6 +231,8 @@ func newSessionOutput(t *usage.SessionTotals) sessionOutput {
 		TotalTokens:            t.TotalTokens,
 		Cost:                   json.Number(dollars(t.Cost)),
 		CostIncludingSubagents: json.Number(dollars(t.CostIncludingSubagents)),
+		StartupPromptTokens:    t.StartupPromptTokens,
+		PeakPromptTokens:       t.PeakPromptTokens,
 	}
 	if t.Session.ParentID != "" {
 		out.ParentID = &t.Session.ParentID

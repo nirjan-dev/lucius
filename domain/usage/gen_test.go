@@ -65,9 +65,14 @@ func sessionForestGen() *rapid.Generator[sessionForest] {
 				s.ParentID = f.sessions[parent].ID
 			}
 
+			firstAssistant := true
 			for range rapid.IntRange(0, 4).Draw(t, "requests") {
 				r := request.Draw(t, "request")
 				r.SessionID = s.ID
+				if r.Purpose == "" && firstAssistant {
+					r.FirstAssistant = true
+					firstAssistant = false
+				}
 				f.requests = append(f.requests, r)
 			}
 		}

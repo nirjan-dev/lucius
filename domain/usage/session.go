@@ -33,6 +33,26 @@ type SessionTotals struct {
 	TotalTokens            int64
 	Cost                   NanoUSD
 	CostIncludingSubagents NanoUSD
+	StartupPromptTokens    *int64 // nil when the first assistant request is outside the period
+	PeakPromptTokens       *int64 // nil when there are no assistant requests in the period
+}
+
+func (t *SessionTotals) add(r *Request) {
+	prompt := r.PromptTokens()
+	t.Requests++
+	t.TotalTokens += prompt + r.Output
+	t.Cost += r.Cost
+	if r.Purpose != "" {
+		return
+	}
+	if r.FirstAssistant {
+		t.StartupPromptTokens = new(prompt)
+	}
+	if t.PeakPromptTokens == nil {
+		t.PeakPromptTokens = new(prompt)
+	} else {
+		*t.PeakPromptTokens = max(*t.PeakPromptTokens, prompt)
+	}
 }
 
 // A session can pass spend up to its parent even when it has no report row.
@@ -67,17 +87,15 @@ func SessionsOf(sessions []Session, requests []Request) ([]SessionTotals, error)
 	}
 
 	totals := make([]SessionTotals, 0, min(len(sessions), len(requests)))
-	for _, r := range requests {
+	for j := range requests {
+		r := &requests[j]
 		i := byID[r.SessionID]
 		node := &nodes[i]
 		if node.row < 0 {
 			node.row = len(totals)
 			totals = append(totals, SessionTotals{Session: sessions[i]})
 		}
-		row := &totals[node.row]
-		row.Requests++
-		row.TotalTokens += r.PromptTokens() + r.Output
-		row.Cost += r.Cost
+		totals[node.row].add(r)
 	}
 	if err := addSubagentCosts(sessions, nodes, totals); err != nil {
 		return nil, err

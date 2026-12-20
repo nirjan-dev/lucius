@@ -136,8 +136,9 @@ func (i sessionInit) applyTo(s *usage.Session, legacyParent bool) {
 }
 
 // request is the reply in domain terms, with its context composition.
-func (r assistantReply) request(sessionID string) usage.Request {
+func (r assistantReply) request(sessionID string, first bool) usage.Request {
 	request := toRequest(sessionID, r.ID, r.Message.Provider, r.Message.Model, r.Message.Usage)
+	request.FirstAssistant = first
 	request.Composition = r.Message.ContextSnapshot.composition()
 	return request
 }

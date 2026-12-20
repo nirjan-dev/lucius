@@ -35,7 +35,7 @@ func TestReadSessions(t *testing.T) {
 			}, got.Sessions)
 			assert.Equal(t, []usage.Request{
 				{
-					SessionID: "s1", EntryID: tc.replyID, Model: "acme/large-1",
+					SessionID: "s1", EntryID: tc.replyID, Model: "acme/large-1", FirstAssistant: true,
 					Input: 1000, Output: 200, CacheRead: 3000, CacheWrite: 400, Cost: 14_000_000,
 				},
 				{
@@ -45,6 +45,25 @@ func TestReadSessions(t *testing.T) {
 			}, got.Requests)
 		})
 	}
+}
+
+func TestReadSessionsMarksTheFirstAssistantBeforeFiltering(t *testing.T) {
+	// Shop's first reply is too early. The scout starts a new session in
+	// the same file. Its title comes first and its replies are out of clock order.
+	sessions := fstest.MapFS{mainSessionPath: file(
+		header1, assistantLarge1, assistantLarge2,
+		taskHeader, harnessCallSmall1, assistantMedium1, assistantLarge2,
+	)}
+	got, err := omp.ReadSessions(sessions, usage.Period{From: nov2At("10:01:20.000")})
+	assert.NoError(t, err)
+
+	var first []string
+	for _, r := range got.Requests {
+		if r.FirstAssistant {
+			first = append(first, r.SessionID+"/"+r.EntryID)
+		}
+	}
+	assert.Equal(t, []string{"s3/e8"}, first)
 }
 
 func TestReadSessionsKindAndAgent(t *testing.T) {

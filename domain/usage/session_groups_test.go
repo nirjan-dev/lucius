@@ -44,6 +44,54 @@ func TestSessionGroupsCountEachSessionsOwnSpendOnce(t *testing.T) {
 	}, got.ByProject)
 }
 
+func TestSessionGroupsAverageOnlyMeasuredStarts(t *testing.T) {
+	sessions := []usage.SessionTotals{
+		{
+			Session:  usage.Session{ID: "earlier", Kind: usage.SubagentSessionKind, Agent: "scout", Project: "shop"},
+			Requests: 4, PeakPromptTokens: new(int64(9000)),
+		},
+		{
+			Session:  usage.Session{ID: "started", Kind: usage.SubagentSessionKind, Agent: "scout", Project: "shop"},
+			Requests: 2, StartupPromptTokens: new(int64(501)), PeakPromptTokens: new(int64(1500)),
+		},
+		{
+			Session:  usage.Session{ID: "aborted", Kind: usage.SubagentSessionKind, Agent: "scout", Project: "blog"},
+			Requests: 1, StartupPromptTokens: new(int64(0)), PeakPromptTokens: new(int64(0)),
+		},
+		{
+			Session:  usage.Session{ID: "title-only", Kind: usage.MainSessionKind, Project: "wiki"},
+			Requests: 1,
+		},
+	}
+
+	// A zero-token start contributes to the denominator. An earlier start
+	// and a harness call contribute to neither the count nor the sum.
+	want := usage.SessionGroups{
+		ByKind: []usage.SessionGroupTotals{
+			{
+				Name: "subagent", Sessions: 3, Requests: 7,
+				StartupSessions: 2, StartupPromptTokens: 501, MeanStartupPromptTokens: new(250.5),
+			},
+			{Name: "main", Sessions: 1, Requests: 1},
+		},
+		ByAgent: []usage.SessionGroupTotals{
+			{
+				Name: "scout", Sessions: 3, Requests: 7,
+				StartupSessions: 2, StartupPromptTokens: 501, MeanStartupPromptTokens: new(250.5),
+			},
+		},
+		ByProject: []usage.SessionGroupTotals{
+			{
+				Name: "shop", Sessions: 2, Requests: 6,
+				StartupSessions: 1, StartupPromptTokens: 501, MeanStartupPromptTokens: new(501.0),
+			},
+			{Name: "blog", Sessions: 1, Requests: 1, StartupSessions: 1, MeanStartupPromptTokens: new(0.0)},
+			{Name: "wiki", Sessions: 1, Requests: 1},
+		},
+	}
+	assert.Equal(t, want, usage.SessionGroupsOf(sessions))
+}
+
 func TestSessionGroupsBreakCostTiesByRequestsThenExactName(t *testing.T) {
 	sessions := []usage.SessionTotals{
 		{Session: usage.Session{ID: "a", Kind: usage.SubagentSessionKind, Agent: "review", Project: "shop"}, Requests: 2, Cost: 7},

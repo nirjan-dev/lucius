@@ -108,26 +108,44 @@ var blogHarnessCallsOnly = []usage.HarnessCallTotals{
 // Explore's work belongs to shop, but not to the main sessions' spend.
 var everySessionGroup = usage.SessionGroups{
 	ByKind: []usage.SessionGroupTotals{
-		{Name: "main", Sessions: 2, Requests: 9, Cost: 130_450_000},
-		{Name: "subagent", Sessions: 1, Requests: 2, Cost: 25_700_000},
+		{
+			Name: "main", Sessions: 2, Requests: 9, Cost: 130_450_000,
+			StartupSessions: 2, StartupPromptTokens: 10_400, MeanStartupPromptTokens: new(5200.0),
+		},
+		{
+			Name: "subagent", Sessions: 1, Requests: 2, Cost: 25_700_000,
+			StartupSessions: 1, StartupPromptTokens: 7000, MeanStartupPromptTokens: new(7000.0),
+		},
 	},
 	ByAgent: []usage.SessionGroupTotals{
-		{Name: "explore", Sessions: 1, Requests: 2, Cost: 25_700_000},
+		{
+			Name: "explore", Sessions: 1, Requests: 2, Cost: 25_700_000,
+			StartupSessions: 1, StartupPromptTokens: 7000, MeanStartupPromptTokens: new(7000.0),
+		},
 	},
 	ByProject: []usage.SessionGroupTotals{
-		{Name: "shop", Sessions: 2, Requests: 9, Cost: 105_550_000},
-		{Name: "blog", Sessions: 1, Requests: 2, Cost: 50_600_000},
+		{
+			Name: "shop", Sessions: 2, Requests: 9, Cost: 105_550_000,
+			StartupSessions: 2, StartupPromptTokens: 11_400, MeanStartupPromptTokens: new(5700.0),
+		},
+		blogGroup,
 	},
+}
+
+var blogGroup = usage.SessionGroupTotals{
+	Name: "blog", Sessions: 1, Requests: 2, Cost: 50_600_000,
+	StartupSessions: 1, StartupPromptTokens: 6000, MeanStartupPromptTokens: new(6000.0),
 }
 
 var blogSessionGroupsOnly = usage.SessionGroups{
 	ByKind: []usage.SessionGroupTotals{
-		{Name: "main", Sessions: 1, Requests: 2, Cost: 50_600_000},
+		{
+			Name: "main", Sessions: 1, Requests: 2, Cost: 50_600_000,
+			StartupSessions: 1, StartupPromptTokens: 6000, MeanStartupPromptTokens: new(6000.0),
+		},
 	},
-	ByAgent: []usage.SessionGroupTotals{},
-	ByProject: []usage.SessionGroupTotals{
-		{Name: "blog", Sessions: 1, Requests: 2, Cost: 50_600_000},
-	},
+	ByAgent:   []usage.SessionGroupTotals{},
+	ByProject: []usage.SessionGroupTotals{blogGroup},
 }
 
 const shopSessionID = "019a4b10-0000-7000-8000-000000000101"
@@ -141,6 +159,7 @@ var blogSession = usage.SessionTotals{
 	},
 	Requests: 2, TotalTokens: 7120, Cost: 50_600_000,
 	CostIncludingSubagents: 50_600_000,
+	StartupPromptTokens:    new(int64(6000)), PeakPromptTokens: new(int64(6000)),
 }
 
 // Sessions are ordered by their own cost. Shop's main session counts its
@@ -156,6 +175,7 @@ var everySession = []usage.SessionTotals{
 		},
 		Requests: 7, TotalTokens: 32170, Cost: 79_850_000,
 		CostIncludingSubagents: 105_550_000,
+		StartupPromptTokens:    new(int64(4400)), PeakPromptTokens: new(int64(9000)),
 	},
 	blogSession,
 	{
@@ -169,6 +189,7 @@ var everySession = []usage.SessionTotals{
 		},
 		Requests: 2, TotalTokens: 14150, Cost: 25_700_000,
 		CostIncludingSubagents: 25_700_000,
+		StartupPromptTokens:    new(int64(7000)), PeakPromptTokens: new(int64(7000)),
 	},
 }
 

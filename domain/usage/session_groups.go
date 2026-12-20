@@ -14,11 +14,15 @@ type SessionGroups struct {
 }
 
 // SessionGroupTotals counts sessions, their requests and their own cost.
+// Only measured starts contribute to the start-up sum and mean.
 type SessionGroupTotals struct {
-	Name     string // kind, agent definition or project; empty if unknown
-	Sessions int
-	Requests int
-	Cost     NanoUSD
+	Name                    string // kind, agent definition or project; empty if unknown
+	Sessions                int
+	Requests                int
+	Cost                    NanoUSD
+	StartupSessions         int // sessions whose first assistant request is in the period
+	StartupPromptTokens     int64
+	MeanStartupPromptTokens *float64 // nil when no start-up was measured
 }
 
 // SessionGroupsOf groups the active rows from SessionsOf, counting delegated
@@ -61,9 +65,19 @@ func (b *groupBuilder) add(name string, session *SessionTotals) {
 	group.Sessions++
 	group.Requests += session.Requests
 	group.Cost += session.Cost
+	if session.StartupPromptTokens != nil {
+		group.StartupSessions++
+		group.StartupPromptTokens += *session.StartupPromptTokens
+	}
 }
 
 func (b *groupBuilder) sorted() []SessionGroupTotals {
+	for i := range b.rows {
+		group := &b.rows[i]
+		if group.StartupSessions > 0 {
+			group.MeanStartupPromptTokens = new(float64(group.StartupPromptTokens) / float64(group.StartupSessions))
+		}
+	}
 	slices.SortFunc(b.rows, func(a, b SessionGroupTotals) int {
 		return cmp.Or(
 			cmp.Compare(b.Cost, a.Cost),

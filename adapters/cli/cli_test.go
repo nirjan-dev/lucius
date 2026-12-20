@@ -193,15 +193,24 @@ func TestReportPrintsHarnessCalls(t *testing.T) {
 func TestReportPrintsSessionGroups(t *testing.T) {
 	stub := &StubReportBuilder{Report: usage.Report{SessionGroups: usage.SessionGroups{
 		ByKind: []usage.SessionGroupTotals{
-			{Name: "subagent", Sessions: 2, Requests: 5, Cost: 1_000_001},
+			{
+				Name: "subagent", Sessions: 2, Requests: 5, Cost: 1_000_001,
+				StartupSessions: 2, StartupPromptTokens: 501, MeanStartupPromptTokens: new(250.5),
+			},
 			{Name: "main", Sessions: 1, Requests: 1},
 		},
 		ByAgent: []usage.SessionGroupTotals{
-			{Name: "CodeScout", Sessions: 1, Requests: 4, Cost: 1_000_000},
-			{Name: "", Sessions: 1, Requests: 1, Cost: 1},
+			{
+				Name: "CodeScout", Sessions: 1, Requests: 4, Cost: 1_000_000,
+				StartupSessions: 1, StartupPromptTokens: 501, MeanStartupPromptTokens: new(501.0),
+			},
+			{Name: "", Sessions: 1, Requests: 1, Cost: 1, StartupSessions: 1, MeanStartupPromptTokens: new(0.0)},
 		},
 		ByProject: []usage.SessionGroupTotals{
-			{Name: "shop", Sessions: 2, Requests: 5, Cost: 1_000_001},
+			{
+				Name: "shop", Sessions: 2, Requests: 5, Cost: 1_000_001,
+				StartupSessions: 2, StartupPromptTokens: 501, MeanStartupPromptTokens: new(250.5),
+			},
 			{Name: "", Sessions: 1, Requests: 1},
 		},
 	}}}
@@ -210,12 +219,12 @@ func TestReportPrintsSessionGroups(t *testing.T) {
 
 	assert.NoError(t, app.Run([]string{"report", "--local", t.TempDir(), "--format", "json"}))
 	const want = `"session_groups":{"by_kind":[` +
-		`{"name":"subagent","sessions":2,"requests":5,"cost_usd":0.001000001},` +
-		`{"name":"main","sessions":1,"requests":1,"cost_usd":0}],"by_agent":[` +
-		`{"name":"CodeScout","sessions":1,"requests":4,"cost_usd":0.001},` +
-		`{"name":"","sessions":1,"requests":1,"cost_usd":0.000000001}],"by_project":[` +
-		`{"name":"shop","sessions":2,"requests":5,"cost_usd":0.001000001},` +
-		`{"name":"","sessions":1,"requests":1,"cost_usd":0}]}`
+		`{"name":"subagent","sessions":2,"requests":5,"cost_usd":0.001000001,"startup_sessions":2,"startup_prompt_tokens":501,"mean_startup_prompt_tokens":250.5},` +
+		`{"name":"main","sessions":1,"requests":1,"cost_usd":0,"startup_sessions":0,"startup_prompt_tokens":0,"mean_startup_prompt_tokens":null}],"by_agent":[` +
+		`{"name":"CodeScout","sessions":1,"requests":4,"cost_usd":0.001,"startup_sessions":1,"startup_prompt_tokens":501,"mean_startup_prompt_tokens":501},` +
+		`{"name":"","sessions":1,"requests":1,"cost_usd":0.000000001,"startup_sessions":1,"startup_prompt_tokens":0,"mean_startup_prompt_tokens":0}],"by_project":[` +
+		`{"name":"shop","sessions":2,"requests":5,"cost_usd":0.001000001,"startup_sessions":2,"startup_prompt_tokens":501,"mean_startup_prompt_tokens":250.5},` +
+		`{"name":"","sessions":1,"requests":1,"cost_usd":0,"startup_sessions":0,"startup_prompt_tokens":0,"mean_startup_prompt_tokens":null}]}`
 	assert.Contains(t, out.String(), want)
 }
 
@@ -225,6 +234,7 @@ func TestReportPrintsSessions(t *testing.T) {
 		{
 			Session:  usage.Session{ID: "main-00000001", Project: "shop", Kind: usage.MainSessionKind, StartedAt: start},
 			Requests: 2, TotalTokens: 5270, Cost: 8_012_500, CostIncludingSubagents: 8_012_501,
+			StartupPromptTokens: new(int64(1200)), PeakPromptTokens: new(int64(3000)),
 		},
 		{
 			Session: usage.Session{
@@ -234,8 +244,9 @@ func TestReportPrintsSessions(t *testing.T) {
 			Requests: 1, TotalTokens: 40, Cost: 1, CostIncludingSubagents: 1,
 		},
 		{
-			Session:  usage.Session{ID: "s3", Kind: usage.SubagentSessionKind, StartedAt: start.Add(time.Minute)},
-			Requests: 1,
+			Session:             usage.Session{ID: "s3", Kind: usage.SubagentSessionKind, StartedAt: start.Add(time.Minute)},
+			Requests:            1,
+			StartupPromptTokens: new(int64(0)), PeakPromptTokens: new(int64(0)),
 		},
 	}}}
 	var out bytes.Buffer
@@ -243,9 +254,9 @@ func TestReportPrintsSessions(t *testing.T) {
 
 	assert.NoError(t, app.Run([]string{"report", "--local", t.TempDir(), "--format", "json"}))
 	const want = `"sessions":[` +
-		`{"id":"main-00000001","parent_id":null,"project":"shop","kind":"main","agent":"","started_at":"2026-11-02T10:00:00Z","requests":2,"total_tokens":5270,"cost_usd":0.0080125,"cost_including_subagents_usd":0.008012501},` +
-		`{"id":"scout-00000002","parent_id":"main-00000001","project":"shop","kind":"subagent","agent":"CodeScout","started_at":"2026-11-02T10:00:01.25Z","requests":1,"total_tokens":40,"cost_usd":0.000000001,"cost_including_subagents_usd":0.000000001},` +
-		`{"id":"s3","parent_id":null,"project":"","kind":"subagent","agent":"","started_at":"2026-11-02T10:01:00Z","requests":1,"total_tokens":0,"cost_usd":0,"cost_including_subagents_usd":0}]`
+		`{"id":"main-00000001","parent_id":null,"project":"shop","kind":"main","agent":"","started_at":"2026-11-02T10:00:00Z","requests":2,"total_tokens":5270,"cost_usd":0.0080125,"cost_including_subagents_usd":0.008012501,"startup_prompt_tokens":1200,"peak_prompt_tokens":3000},` +
+		`{"id":"scout-00000002","parent_id":"main-00000001","project":"shop","kind":"subagent","agent":"CodeScout","started_at":"2026-11-02T10:00:01.25Z","requests":1,"total_tokens":40,"cost_usd":0.000000001,"cost_including_subagents_usd":0.000000001,"startup_prompt_tokens":null,"peak_prompt_tokens":null},` +
+		`{"id":"s3","parent_id":null,"project":"","kind":"subagent","agent":"","started_at":"2026-11-02T10:01:00Z","requests":1,"total_tokens":0,"cost_usd":0,"cost_including_subagents_usd":0,"startup_prompt_tokens":0,"peak_prompt_tokens":0}]`
 	assert.Contains(t, out.String(), want)
 }
 
@@ -352,14 +363,23 @@ func TestReportPrintsATable(t *testing.T) {
 				},
 				SessionGroups: usage.SessionGroups{
 					ByKind: []usage.SessionGroupTotals{
-						{Name: "subagent", Sessions: 1, Requests: 5, Cost: 1_234_500_000},
+						{
+							Name: "subagent", Sessions: 1, Requests: 5, Cost: 1_234_500_000,
+							StartupSessions: 1, StartupPromptTokens: 4400, MeanStartupPromptTokens: new(4400.0),
+						},
 						{Name: "main", Sessions: 1, Requests: 1, Cost: 700_000},
 					},
 					ByAgent: []usage.SessionGroupTotals{
-						{Name: "explore", Sessions: 1, Requests: 5, Cost: 1_234_500_000},
+						{
+							Name: "explore", Sessions: 1, Requests: 5, Cost: 1_234_500_000,
+							StartupSessions: 1, StartupPromptTokens: 4400, MeanStartupPromptTokens: new(4400.0),
+						},
 					},
 					ByProject: []usage.SessionGroupTotals{
-						{Name: "shop", Sessions: 2, Requests: 6, Cost: 1_235_200_000},
+						{
+							Name: "shop", Sessions: 2, Requests: 6, Cost: 1_235_200_000,
+							StartupSessions: 1, StartupPromptTokens: 4400, MeanStartupPromptTokens: new(4400.0),
+						},
 					},
 				},
 				// Explore comes first by own cost, even though its parent spent more including subagents.
@@ -370,6 +390,7 @@ func TestReportPrintsATable(t *testing.T) {
 							Kind: usage.SubagentSessionKind, Agent: "explore", StartedAt: from.Add(2 * time.Minute),
 						},
 						Requests: 5, TotalTokens: 1_252_912, Cost: 1_234_500_000, CostIncludingSubagents: 1_234_500_000,
+						StartupPromptTokens: new(int64(4400)), PeakPromptTokens: new(int64(195_100)),
 					},
 					{
 						Session: usage.Session{
@@ -414,22 +435,27 @@ tool      web-search         1         50,000       $0.0048
                Total         1         50,000       $0.0048
 
 SESSIONS BY KIND
-Kind      Sessions  Requests     Cost
-subagent         1         5  $1.2345
-main             1         1  $0.0007
+Kind      Sessions  Requests     Cost  Starts  Start-up tokens  Mean per start
+subagent         1         5  $1.2345       1            4,400         4,400.0
+main             1         1  $0.0007       0                0               -
 
 SUBAGENTS BY AGENT
-Agent    Sessions  Requests     Cost
-explore         1         5  $1.2345
+Agent    Sessions  Requests     Cost  Starts  Start-up tokens  Mean per start
+explore         1         5  $1.2345       1            4,400         4,400.0
 
 SESSIONS BY PROJECT
-Project  Sessions  Requests     Cost
-shop            2         6  $1.2352
+Project  Sessions  Requests     Cost  Starts  Start-up tokens  Mean per start
+shop            2         6  $1.2352       1            4,400         4,400.0
 
 SESSIONS
 ID          Parent  Project      Kind    Agent          Started UTC  Requests  Total tokens     Cost  Including subagents
 00000102  00000101     shop  subagent  explore  2026-12-15 09:32:00         5     1,252,912  $1.2345              $1.2345
 00000101         -     shop      main        -  2026-12-15 09:15:47         1           620  $0.0007              $1.2352
+
+SESSION CONTEXT
+ID        Start-up prompt tokens  Peak prompt tokens
+00000102                   4,400             195,100
+00000101                       -                   -
 `,
 		},
 		{
@@ -472,6 +498,9 @@ No sessions in this period.
 
 SESSIONS
 No sessions in this period.
+
+SESSION CONTEXT
+No sessions in this period.
 `,
 		},
 	}
@@ -490,14 +519,23 @@ No sessions in this period.
 func TestReportTableKeepsUnnamedGroupsAndZeroSpend(t *testing.T) {
 	stub := &StubReportBuilder{Report: usage.Report{SessionGroups: usage.SessionGroups{
 		ByKind: []usage.SessionGroupTotals{
-			{Name: "subagent", Sessions: 1234, Requests: 4321, Cost: 1},
+			{
+				Name: "subagent", Sessions: 1234, Requests: 4321, Cost: 1,
+				StartupSessions: 1201, StartupPromptTokens: 1_481_400, MeanStartupPromptTokens: new(1_481_400.0 / 1201),
+			},
 		},
 		ByAgent: []usage.SessionGroupTotals{
-			{Name: "", Sessions: 1233, Requests: 4320, Cost: 1},
-			{Name: "review", Sessions: 1, Requests: 1},
+			{
+				Name: "", Sessions: 1233, Requests: 4320, Cost: 1,
+				StartupSessions: 1200, StartupPromptTokens: 1_481_400, MeanStartupPromptTokens: new(1234.5),
+			},
+			{Name: "review", Sessions: 1, Requests: 1, StartupSessions: 1, MeanStartupPromptTokens: new(0.0)},
 		},
 		ByProject: []usage.SessionGroupTotals{
-			{Name: "", Sessions: 1234, Requests: 4321, Cost: 1},
+			{
+				Name: "", Sessions: 1234, Requests: 4321, Cost: 1,
+				StartupSessions: 1201, StartupPromptTokens: 1_481_400, MeanStartupPromptTokens: new(1_481_400.0 / 1201),
+			},
 		},
 	}}}
 	var out bytes.Buffer
@@ -505,13 +543,13 @@ func TestReportTableKeepsUnnamedGroupsAndZeroSpend(t *testing.T) {
 	assert.NoError(t, app.Run([]string{"report", "--local", t.TempDir(), "--format", "table"}))
 	assert.Contains(t, out.String(), `
 SUBAGENTS BY AGENT
-Agent    Sessions  Requests          Cost
-Unknown     1,233     4,320  $0.000000001
-review          1         1            $0
+Agent    Sessions  Requests          Cost  Starts  Start-up tokens  Mean per start
+Unknown     1,233     4,320  $0.000000001   1,200        1,481,400         1,234.5
+review          1         1            $0       1                0             0.0
 
 SESSIONS BY PROJECT
-Project  Sessions  Requests          Cost
-Unknown     1,234     4,321  $0.000000001
+Project  Sessions  Requests          Cost  Starts  Start-up tokens  Mean per start
+Unknown     1,234     4,321  $0.000000001   1,201        1,481,400         1,233.5
 `)
 }
 
@@ -525,6 +563,7 @@ func TestReportTableUsesShortestUniqueSessionIDSuffixes(t *testing.T) {
 		{
 			Session:  usage.Session{ID: parent, Project: "shop", Kind: usage.MainSessionKind, StartedAt: start},
 			Requests: 4, TotalTokens: 4000, Cost: 4_000_000_000, CostIncludingSubagents: 8_000_000_000,
+			PeakPromptTokens: new(int64(3000)),
 		},
 		{
 			Session: usage.Session{
@@ -555,6 +594,13 @@ ID              Parent  Project      Kind    Agent          Started UTC  Request
 Z12345678   ÄA12345678     shop  subagent   review  2026-11-02 10:01:00         3         3,000    $3                   $3
 é7654321    BA12345678     shop  subagent  explore  2026-11-02 10:02:00         2         2,000    $2                   $2
 12345678    ÄA12345678     shop  subagent    check  2026-11-02 10:03:00         1         1,000    $1                   $1
+
+SESSION CONTEXT
+ID          Start-up prompt tokens  Peak prompt tokens
+ÄA12345678                       -               3,000
+Z12345678                        -                   -
+é7654321                         -                   -
+12345678                         -                   -
 `)
 }
 
@@ -586,6 +632,7 @@ func TestReportTableDistinguishesMissingSessionDetailsFromInapplicableOnes(t *te
 				StartedAt: start.Add(2 * time.Minute),
 			},
 			Requests: 1, CostIncludingSubagents: 1,
+			StartupPromptTokens: new(int64(0)), PeakPromptTokens: new(int64(0)),
 		},
 	}
 	assertSessionsTable(t, sessions, `
@@ -595,6 +642,13 @@ s1        -  Unknown      main        -  2026-11-02 10:00:00     1,234         4
 s2  Unknown     shop  subagent   review  2026-11-02 10:01:00         1           120       $0.0001              $0.0001
 s4       s3     shop  subagent    check  2026-11-02 10:03:00         1            21  $0.000000001         $0.000000001
 s3       s1     shop  subagent  Unknown  2026-11-02 10:02:00         1             0            $0         $0.000000001
+
+SESSION CONTEXT
+ID  Start-up prompt tokens  Peak prompt tokens
+s1                       -                   -
+s2                       -                   -
+s4                       -                   -
+s3                       0                   0
 `)
 }
 
