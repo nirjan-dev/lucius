@@ -43,7 +43,7 @@ Real session data stays on the machines that produced it. Fixtures under `testda
 
 ## Publishing
 
-Commit on a signed `agent/*` branch with the maintainer’s GitHub App workflow, then open a draft PR. Changes under `.github/workflows/` need a human commit, because the App has no workflows permission.
+The owner commits on a `feat/*` branch in the sandbox; signing keys live only on their laptop laptop. To publish, hand over an mbox and a PR body for the owner to sign with `git am -S`, push and open as a draft PR, then verify and clean up: the steps are in the `signed-pr-handoff` skill.
 
 ## Agent skills
 
