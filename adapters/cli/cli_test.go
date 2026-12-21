@@ -412,57 +412,71 @@ func TestReportPrintsATable(t *testing.T) {
 Period: 2026-12-15 09:30:00 UTC to 2026-12-15 10:30:01 UTC
 
 MODELS
-Model         Requests   Input  Output  Cache read  Cache write  Total tokens     Cost  Cache hit
-acme/large-1         5  12,345   2,000   1,234,567        4,000     1,252,912  $1.2345      98.7%
-acme/small-1         1     600      20           0            0           620  $0.0007       0.0%
+              │          │        │        │     Cache │ Cache │     Total │         │ Cache
+ Model        │ Requests │  Input │ Output │      read │ write │    tokens │    Cost │   hit
+──────────────┼──────────┼────────┼────────┼───────────┼───────┼───────────┼─────────┼───────
+ acme/large-1 │        5 │ 12,345 │  2,000 │ 1,234,567 │ 4,000 │ 1,252,912 │ $1.2345 │ 98.7%
+ acme/small-1 │        1 │    600 │     20 │         0 │     0 │       620 │ $0.0007 │  0.0%
 
 CONTEXT: prompt tokens by category
-Category             Tokens  Share  Requests
-Tool definitions    300,000  20.0%        12
-Instructions        225,000  15.0%        12
-Messages            825,000  55.0%        12
-Harness calls       150,000  10.0%         3
-Unknown                   0   0.0%         1
-Prompt            1,500,000
+ Category         │    Tokens │ Share │ Requests
+──────────────────┼───────────┼───────┼──────────
+ Tool definitions │   300,000 │ 20.0% │       12
+ Instructions     │   225,000 │ 15.0% │       12
+ Messages         │   825,000 │ 55.0% │       12
+ Harness calls    │   150,000 │ 10.0% │        3
+ Unknown          │         0 │  0.0% │        1
+ Prompt           │ 1,500,000 │       │
 Tool definitions, instructions and messages are the harness's estimates; prompt is measured.
 Overestimated requests: 1
 
-Prompt size  Requests  Prompt tokens  Share   Cost
-Above 100k          6        900,000  60.0%   $2.5
-Above 200k          2        450,000  30.0%  $1.25
+ Prompt size │ Requests │ Prompt tokens │ Share │  Cost
+─────────────┼──────────┼───────────────┼───────┼───────
+ Above 100k  │        6 │       900,000 │ 60.0% │  $2.5
+ Above 200k  │        2 │       450,000 │ 30.0% │ $1.25
 
 Compactions: 1 (7,400 tokens before, 6,550 after, as the harness recorded them)
 
 HARNESS CALLS
-Category     Purpose  Requests  Prompt tokens          Cost
-feature        recap         1      1,100,000            $1
-               title         1        100,000  $0.234567891
-               Total         2      1,200,000  $1.234567891
-tool      web-search         1         50,000       $0.0048
-               Total         1         50,000       $0.0048
+ Category │ Purpose    │ Requests │ Prompt tokens │         Cost
+──────────┼────────────┼──────────┼───────────────┼──────────────
+ feature  │ recap      │        1 │     1,100,000 │           $1
+          │ title      │        1 │       100,000 │ $0.234567891
+          │ Total      │        2 │     1,200,000 │ $1.234567891
+ tool     │ web-search │        1 │        50,000 │      $0.0048
+          │ Total      │        1 │        50,000 │      $0.0048
 
 SESSIONS BY KIND
-Kind      Sessions  Requests     Cost  Starts  Start-up tokens  Mean per start
-subagent         1         5  $1.2345       1            4,400         4,400.0
-main             1         1  $0.0007       0                0               -
+          │          │          │         │        │ Start-up │ Mean tokens
+ Kind     │ Sessions │ Requests │    Cost │ Starts │   tokens │   per start
+──────────┼──────────┼──────────┼─────────┼────────┼──────────┼─────────────
+ subagent │        1 │        5 │ $1.2345 │      1 │    4,400 │     4,400.0
+ main     │        1 │        1 │ $0.0007 │      0 │        0 │           -
 
 SUBAGENTS BY AGENT
-Agent    Sessions  Requests     Cost  Starts  Start-up tokens  Mean per start
-explore         1         5  $1.2345       1            4,400         4,400.0
+         │          │          │         │        │ Start-up │ Mean tokens
+ Agent   │ Sessions │ Requests │    Cost │ Starts │   tokens │   per start
+─────────┼──────────┼──────────┼─────────┼────────┼──────────┼─────────────
+ explore │        1 │        5 │ $1.2345 │      1 │    4,400 │     4,400.0
 
 SESSIONS BY PROJECT
-Project  Sessions  Requests     Cost  Starts  Start-up tokens  Mean per start  Prompts measured  Mean instruction tokens
-shop            2         6  $1.2352       1            4,400         4,400.0                 3                  1,666.7
+         │          │          │         │        │ Start-up │ Mean tokens │  Prompts │ Mean instruction
+ Project │ Sessions │ Requests │    Cost │ Starts │   tokens │   per start │ measured │           tokens
+─────────┼──────────┼──────────┼─────────┼────────┼──────────┼─────────────┼──────────┼──────────────────
+ shop    │        2 │        6 │ $1.2352 │      1 │    4,400 │     4,400.0 │        3 │          1,666.7
 
 SESSIONS
-ID          Parent  Project      Kind    Agent          Started UTC  Requests  Total tokens     Cost  Including subagents
-00000102  00000101     shop  subagent  explore  2026-12-15 09:32:00         5     1,252,912  $1.2345              $1.2345
-00000101         -     shop      main        -  2026-12-15 09:15:47         1           620  $0.0007              $1.2352
+          │          │         │          │         │                     │          │     Total │         │ Including
+ ID       │ Parent   │ Project │ Kind     │ Agent   │ Started UTC         │ Requests │    tokens │    Cost │ subagents
+──────────┼──────────┼─────────┼──────────┼─────────┼─────────────────────┼──────────┼───────────┼─────────┼───────────
+ 00000102 │ 00000101 │ shop    │ subagent │ explore │ 2026-12-15 09:32:00 │        5 │ 1,252,912 │ $1.2345 │   $1.2345
+ 00000101 │ -        │ shop    │ main     │ -       │ 2026-12-15 09:15:47 │        1 │       620 │ $0.0007 │   $1.2352
 
 SESSION CONTEXT
-ID        Start-up prompt tokens  Peak prompt tokens  Messages growth/request
-00000102                   4,400             195,100                 -1,234.5
-00000101                       -                   -                        -
+ ID       │ Start-up prompt tokens │ Peak prompt tokens │ Messages growth/request
+──────────┼────────────────────────┼────────────────────┼─────────────────────────
+ 00000102 │                  4,400 │            195,100 │                -1,234.5
+ 00000101 │                      - │                  - │                       -
 `,
 		},
 		{
@@ -475,19 +489,21 @@ MODELS
 No requests in this period.
 
 CONTEXT: prompt tokens by category
-Category          Tokens  Share  Requests
-Tool definitions       0   0.0%         0
-Instructions           0   0.0%         0
-Messages               0   0.0%         0
-Harness calls          0   0.0%         0
-Unknown                0   0.0%         0
-Prompt                 0
+ Category         │ Tokens │ Share │ Requests
+──────────────────┼────────┼───────┼──────────
+ Tool definitions │      0 │  0.0% │        0
+ Instructions     │      0 │  0.0% │        0
+ Messages         │      0 │  0.0% │        0
+ Harness calls    │      0 │  0.0% │        0
+ Unknown          │      0 │  0.0% │        0
+ Prompt           │      0 │       │
 Tool definitions, instructions and messages are the harness's estimates; prompt is measured.
 Overestimated requests: 0
 
-Prompt size  Requests  Prompt tokens  Share  Cost
-Above 100k          0              0   0.0%    $0
-Above 200k          0              0   0.0%    $0
+ Prompt size │ Requests │ Prompt tokens │ Share │ Cost
+─────────────┼──────────┼───────────────┼───────┼──────
+ Above 100k  │        0 │             0 │  0.0% │   $0
+ Above 200k  │        0 │             0 │  0.0% │   $0
 
 Compactions: 0
 
@@ -552,15 +568,34 @@ func TestReportTableKeepsUnnamedGroupsAndZeroSpend(t *testing.T) {
 	assert.NoError(t, app.Run([]string{"report", "--local", t.TempDir(), "--format", "table"}))
 	assert.Contains(t, out.String(), `
 SUBAGENTS BY AGENT
-Agent    Sessions  Requests          Cost  Starts  Start-up tokens  Mean per start
-Unknown     1,233     4,320  $0.000000001   1,200        1,481,400         1,234.5
-review          1         1            $0       1                0             0.0
+         │          │          │              │        │  Start-up │ Mean tokens
+ Agent   │ Sessions │ Requests │         Cost │ Starts │    tokens │   per start
+─────────┼──────────┼──────────┼──────────────┼────────┼───────────┼─────────────
+ Unknown │    1,233 │    4,320 │ $0.000000001 │  1,200 │ 1,481,400 │     1,234.5
+ review  │        1 │        1 │           $0 │      1 │         0 │         0.0
 
 SESSIONS BY PROJECT
-Project  Sessions  Requests          Cost  Starts  Start-up tokens  Mean per start  Prompts measured  Mean instruction tokens
-Unknown     1,234     4,321  $0.000000001   1,201        1,481,400         1,233.5             2,300                      0.0
-shop            1         1            $0       0                0               -                 0                        -
+         │          │          │              │        │  Start-up │ Mean tokens │  Prompts │ Mean instruction
+ Project │ Sessions │ Requests │         Cost │ Starts │    tokens │   per start │ measured │           tokens
+─────────┼──────────┼──────────┼──────────────┼────────┼───────────┼─────────────┼──────────┼──────────────────
+ Unknown │    1,234 │    4,321 │ $0.000000001 │  1,201 │ 1,481,400 │     1,233.5 │    2,300 │              0.0
+ shop    │        1 │        1 │           $0 │      0 │         0 │           - │        0 │                -
 `)
+}
+
+func TestReportTableAlignsAgentNamesByDisplayWidth(t *testing.T) {
+	// Four wide characters take eight cells. The accent takes no extra cell.
+	stub := &StubReportBuilder{Report: usage.Report{SessionGroups: usage.SessionGroups{
+		ByAgent: []usage.SessionGroupTotals{
+			{Name: "代码审查", Sessions: 2, Requests: 12},
+			{Name: "cafe\u0301", Sessions: 1, Requests: 3},
+		},
+	}}}
+	var out bytes.Buffer
+	app := cli.App{Out: &out, BuildReport: stub.BuildReport}
+	assert.NoError(t, app.Run([]string{"report", "--local", t.TempDir(), "--format", "table"}))
+	assert.Contains(t, out.String(), " 代码审查 │        2 │       12 │")
+	assert.Contains(t, out.String(), " cafe\u0301     │        1 │        3 │")
 }
 
 func TestReportTableUsesShortestUniqueSessionIDSuffixes(t *testing.T) {
@@ -600,18 +635,21 @@ func TestReportTableUsesShortestUniqueSessionIDSuffixes(t *testing.T) {
 	}
 	assertSessionsTable(t, sessions, `
 SESSIONS
-ID              Parent  Project      Kind    Agent          Started UTC  Requests  Total tokens  Cost  Including subagents
-ÄA12345678           -     shop      main        -  2026-11-02 10:00:00         4         4,000    $4                   $8
-Z12345678   ÄA12345678     shop  subagent   review  2026-11-02 10:01:00         3         3,000    $3                   $3
-é7654321    BA12345678     shop  subagent  explore  2026-11-02 10:02:00         2         2,000    $2                   $2
-12345678    ÄA12345678     shop  subagent    check  2026-11-02 10:03:00         1         1,000    $1                   $1
+            │            │         │          │         │                     │          │  Total │      │ Including
+ ID         │ Parent     │ Project │ Kind     │ Agent   │ Started UTC         │ Requests │ tokens │ Cost │ subagents
+────────────┼────────────┼─────────┼──────────┼─────────┼─────────────────────┼──────────┼────────┼──────┼───────────
+ ÄA12345678 │ -          │ shop    │ main     │ -       │ 2026-11-02 10:00:00 │        4 │  4,000 │   $4 │        $8
+ Z12345678  │ ÄA12345678 │ shop    │ subagent │ review  │ 2026-11-02 10:01:00 │        3 │  3,000 │   $3 │        $3
+ é7654321   │ BA12345678 │ shop    │ subagent │ explore │ 2026-11-02 10:02:00 │        2 │  2,000 │   $2 │        $2
+ 12345678   │ ÄA12345678 │ shop    │ subagent │ check   │ 2026-11-02 10:03:00 │        1 │  1,000 │   $1 │        $1
 
 SESSION CONTEXT
-ID          Start-up prompt tokens  Peak prompt tokens  Messages growth/request
-ÄA12345678                       -               3,000                      0.0
-Z12345678                        -                   -                        -
-é7654321                         -                   -                        -
-12345678                         -                   -                        -
+ ID         │ Start-up prompt tokens │ Peak prompt tokens │ Messages growth/request
+────────────┼────────────────────────┼────────────────────┼─────────────────────────
+ ÄA12345678 │                      - │              3,000 │                     0.0
+ Z12345678  │                      - │                  - │                       -
+ é7654321   │                      - │                  - │                       -
+ 12345678   │                      - │                  - │                       -
 `)
 }
 
@@ -649,18 +687,21 @@ func TestReportTableDistinguishesMissingSessionDetailsFromInapplicableOnes(t *te
 	}
 	assertSessionsTable(t, sessions, `
 SESSIONS
-ID   Parent  Project      Kind    Agent          Started UTC  Requests  Total tokens          Cost  Including subagents
-s1        -  Unknown      main        -  2026-11-02 10:00:00     1,234         4,321  $1.234567891         $1.234567892
-s2  Unknown     shop  subagent   review  2026-11-02 10:01:00         1           120       $0.0001              $0.0001
-s4       s3     shop  subagent    check  2026-11-02 10:03:00         1            21  $0.000000001         $0.000000001
-s3       s1     shop  subagent  Unknown  2026-11-02 10:02:00         1             0            $0         $0.000000001
+    │         │         │          │         │                     │          │  Total │              │    Including
+ ID │ Parent  │ Project │ Kind     │ Agent   │ Started UTC         │ Requests │ tokens │         Cost │    subagents
+────┼─────────┼─────────┼──────────┼─────────┼─────────────────────┼──────────┼────────┼──────────────┼──────────────
+ s1 │ -       │ Unknown │ main     │ -       │ 2026-11-02 10:00:00 │    1,234 │  4,321 │ $1.234567891 │ $1.234567892
+ s2 │ Unknown │ shop    │ subagent │ review  │ 2026-11-02 10:01:00 │        1 │    120 │      $0.0001 │      $0.0001
+ s4 │ s3      │ shop    │ subagent │ check   │ 2026-11-02 10:03:00 │        1 │     21 │ $0.000000001 │ $0.000000001
+ s3 │ s1      │ shop    │ subagent │ Unknown │ 2026-11-02 10:02:00 │        1 │      0 │           $0 │ $0.000000001
 
 SESSION CONTEXT
-ID  Start-up prompt tokens  Peak prompt tokens  Messages growth/request
-s1                       -                 100                      2.7
-s2                       -                   -                        -
-s4                       -                   -                        -
-s3                       0                   0                        -
+ ID │ Start-up prompt tokens │ Peak prompt tokens │ Messages growth/request
+────┼────────────────────────┼────────────────────┼─────────────────────────
+ s1 │                      - │                100 │                     2.7
+ s2 │                      - │                  - │                       -
+ s4 │                      - │                  - │                       -
+ s3 │                      0 │                  0 │                       -
 `)
 }
 
@@ -685,5 +726,5 @@ func TestReportTableGroupsNegativeTokens(t *testing.T) {
 	app := cli.App{Out: &out, BuildReport: stub.BuildReport}
 
 	assert.NoError(t, app.Run([]string{"report", "--local", t.TempDir(), "--format", "table"}))
-	assert.Contains(t, out.String(), "Messages          -1,250   0.0%         1\n")
+	assert.Contains(t, out.String(), " Messages         │ -1,250 │  0.0% │        1\n")
 }

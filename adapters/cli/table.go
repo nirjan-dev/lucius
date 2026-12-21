@@ -9,6 +9,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jedib0t/go-pretty/v6/table"
+	"github.com/jedib0t/go-pretty/v6/text"
+
 	"github.com/nirjan-dev/lucius/domain/usage"
 )
 
@@ -24,23 +27,11 @@ func writeTable(w io.Writer, r usage.Report) error {
 		modelsTable(r.Models),
 		"",
 		"CONTEXT: prompt tokens by category",
-		alignedTable([][]string{
-			{"Category", "Tokens", "Share", "Requests"},
-			partRow("Tool definitions", c.ToolDefinitions),
-			partRow("Instructions", c.Instructions),
-			partRow("Messages", c.Messages),
-			partRow("Harness calls", c.HarnessCalls),
-			partRow("Unknown", c.Unknown),
-			{"Prompt", groupDigits(c.PromptTokens)},
-		}),
+		contextTable(c),
 		"Tool definitions, instructions and messages are the harness's estimates; prompt is measured.",
 		fmt.Sprintf("Overestimated requests: %d", c.RequestsOverestimated),
 		"",
-		alignedTable([][]string{
-			{"Prompt size", "Requests", "Prompt tokens", "Share", "Cost"},
-			bandRow("Above 100k", c.Above100k),
-			bandRow("Above 200k", c.Above200k),
-		}),
+		promptSizesTable(c),
 		"",
 		compactionsText(c.Compactions),
 		"",
@@ -83,13 +74,35 @@ func periodText(p usage.Period) string {
 	return from + " to " + to
 }
 
+// Each table starts with labels, followed by numbers. Costs, percentages
+// and grouped counts are already strings, so align them explicitly.
+func newReportTable(textColumns int, header table.Row) table.Writer {
+	t := table.NewWriter()
+	t.SetStyle(table.StyleLight)
+	style := t.Style()
+	style.Options = table.OptionsNoBorders
+	style.Format.Header = text.FormatDefault
+	style.Format.HeaderVAlign = text.VAlignBottom
+	style.Format.HeaderAlign = text.AlignRight
+	style.Format.RowAlign = text.AlignRight
+	t.SuppressTrailingSpaces()
+
+	labels := make([]table.ColumnConfig, textColumns)
+	for i := range labels {
+		labels[i] = table.ColumnConfig{Number: i + 1, Align: text.AlignLeft, AlignHeader: text.AlignLeft}
+	}
+	t.SetColumnConfigs(labels)
+	t.AppendHeader(header)
+	return t
+}
+
 func modelsTable(models []usage.ModelTotals) string {
 	if len(models) == 0 {
 		return "No requests in this period."
 	}
-	rows := [][]string{{"Model", "Requests", "Input", "Output", "Cache read", "Cache write", "Total tokens", "Cost", "Cache hit"}}
+	t := newReportTable(1, table.Row{"Model", "Requests", "Input", "Output", "Cache\nread", "Cache\nwrite", "Total\ntokens", "Cost", "Cache\nhit"})
 	for _, m := range models {
-		rows = append(rows, []string{
+		t.AppendRow(table.Row{
 			m.Model,
 			groupDigits(int64(m.Requests)),
 			groupDigits(m.Input),
@@ -101,15 +114,31 @@ func modelsTable(models []usage.ModelTotals) string {
 			percent(m.CacheHitRate),
 		})
 	}
-	return alignedTable(rows)
+	return t.Render()
 }
 
-func partRow(name string, p usage.ContextPart) []string {
-	return []string{name, groupDigits(p.Tokens), percent(p.Share), groupDigits(int64(p.Requests))}
+func contextTable(c usage.ContextTotals) string {
+	t := newReportTable(1, table.Row{"Category", "Tokens", "Share", "Requests"})
+	add := func(name string, p usage.ContextPart) {
+		t.AppendRow(table.Row{name, groupDigits(p.Tokens), percent(p.Share), groupDigits(int64(p.Requests))})
+	}
+	add("Tool definitions", c.ToolDefinitions)
+	add("Instructions", c.Instructions)
+	add("Messages", c.Messages)
+	add("Harness calls", c.HarnessCalls)
+	add("Unknown", c.Unknown)
+	t.AppendRow(table.Row{"Prompt", groupDigits(c.PromptTokens)})
+	return t.Render()
 }
 
-func bandRow(name string, b usage.SizeBand) []string {
-	return []string{name, groupDigits(int64(b.Requests)), groupDigits(b.PromptTokens), percent(b.Share), "$" + dollars(b.Cost)}
+func promptSizesTable(c usage.ContextTotals) string {
+	t := newReportTable(1, table.Row{"Prompt size", "Requests", "Prompt tokens", "Share", "Cost"})
+	add := func(name string, b usage.SizeBand) {
+		t.AppendRow(table.Row{name, groupDigits(int64(b.Requests)), groupDigits(b.PromptTokens), percent(b.Share), "$" + dollars(b.Cost)})
+	}
+	add("Above 100k", c.Above100k)
+	add("Above 200k", c.Above200k)
+	return t.Render()
 }
 
 func compactionsText(c usage.CompactionTotals) string {
@@ -124,20 +153,20 @@ func harnessCallsTable(calls []usage.HarnessCallTotals) string {
 	if len(calls) == 0 {
 		return "No harness calls in this period."
 	}
-	rows := [][]string{{"Category", "Purpose", "Requests", "Prompt tokens", "Cost"}}
+	t := newReportTable(2, table.Row{"Category", "Purpose", "Requests", "Prompt tokens", "Cost"})
 	for _, c := range calls {
 		category := string(c.Category)
 		for _, p := range c.Purposes {
-			rows = append(rows, harnessCallRow(category, p.Purpose, p.Requests, p.PromptTokens, p.Cost))
+			t.AppendRow(harnessCallRow(category, p.Purpose, p.Requests, p.PromptTokens, p.Cost))
 			category = ""
 		}
-		rows = append(rows, harnessCallRow("", "Total", c.Requests, c.PromptTokens, c.Cost))
+		t.AppendRow(harnessCallRow("", "Total", c.Requests, c.PromptTokens, c.Cost))
 	}
-	return alignedTable(rows)
+	return t.Render()
 }
 
-func harnessCallRow(category, purpose string, requests int, promptTokens int64, cost usage.NanoUSD) []string {
-	return []string{category, purpose, groupDigits(int64(requests)), groupDigits(promptTokens), "$" + dollars(cost)}
+func harnessCallRow(category, purpose string, requests int, promptTokens int64, cost usage.NanoUSD) table.Row {
+	return table.Row{category, purpose, groupDigits(int64(requests)), groupDigits(promptTokens), "$" + dollars(cost)}
 }
 
 const noSessions = "No sessions in this period."
@@ -146,15 +175,15 @@ func sessionGroupsTable(column string, groups []usage.SessionGroupTotals, empty 
 	if len(groups) == 0 {
 		return empty
 	}
-	rows := make([][]string, len(groups)+1)
-	rows[0] = []string{column, "Sessions", "Requests", "Cost", "Starts", "Start-up tokens", "Mean per start"}
+	header := table.Row{column, "Sessions", "Requests", "Cost", "Starts", "Start-up\ntokens", "Mean tokens\nper start"}
 	byProject := column == "Project"
 	if byProject {
-		rows[0] = append(rows[0], "Prompts measured", "Mean instruction tokens")
+		header = append(header, "Prompts\nmeasured", "Mean instruction\ntokens")
 	}
+	t := newReportTable(1, header)
 	for i := range groups {
 		group := &groups[i]
-		row := make([]string, 0, len(rows[0]))
+		row := make(table.Row, 0, len(header))
 		row = append(row,
 			cmp.Or(group.Name, "Unknown"),
 			groupDigits(int64(group.Sessions)),
@@ -167,9 +196,9 @@ func sessionGroupsTable(column string, groups []usage.SessionGroupTotals, empty 
 		if byProject {
 			row = append(row, groupDigits(int64(group.InstructionSamples)), meanTokens(group.MeanInstructionTokens))
 		}
-		rows[i+1] = row
+		t.AppendRow(row)
 	}
-	return alignedTable(rows)
+	return t.Render()
 }
 
 // Both tables use the same ID labels and own-cost order.
@@ -178,10 +207,10 @@ func sessionTables(sessions []usage.SessionTotals) (summary, context string) {
 		return noSessions, noSessions
 	}
 	ids := sessionIDSuffixes(sessions)
-	rows := make([][]string, len(sessions)+1)
-	rows[0] = []string{"ID", "Parent", "Project", "Kind", "Agent", "Started UTC", "Requests", "Total tokens", "Cost", "Including subagents"}
-	prompts := make([][]string, len(sessions)+1)
-	prompts[0] = []string{"ID", "Start-up prompt tokens", "Peak prompt tokens", "Messages growth/request"}
+	details := newReportTable(6, table.Row{
+		"ID", "Parent", "Project", "Kind", "Agent", "Started UTC", "Requests", "Total\ntokens", "Cost", "Including\nsubagents",
+	})
+	prompts := newReportTable(1, table.Row{"ID", "Start-up prompt tokens", "Peak prompt tokens", "Messages growth/request"})
 	for i := range sessions {
 		t := &sessions[i]
 		s := &t.Session
@@ -196,19 +225,19 @@ func sessionTables(sessions []usage.SessionTotals) (summary, context string) {
 			including = "$" + dollars(t.CostIncludingSubagents)
 		}
 		id := ids[s.ID]
-		rows[i+1] = []string{
+		details.AppendRow(table.Row{
 			id, parent, cmp.Or(s.Project, "Unknown"), string(s.Kind), agent,
 			s.StartedAt.UTC().Format(time.DateTime),
 			groupDigits(int64(t.Requests)),
 			groupDigits(t.TotalTokens),
 			cost, including,
-		}
-		prompts[i+1] = []string{
+		})
+		prompts.AppendRow(table.Row{
 			id, tokenCount(t.StartupPromptTokens), tokenCount(t.PeakPromptTokens),
 			meanTokens(t.MessagesGrowthPerRequest),
-		}
+		})
 	}
-	return alignedTable(rows), alignedTable(prompts)
+	return details.Render(), prompts.Render()
 }
 
 func tokenCount(tokens *int64) string {
@@ -262,38 +291,6 @@ func extendSuffix(id, suffix string, n int) string {
 		start -= size
 	}
 	return id[start:]
-}
-
-// alignedTable lines up rows in columns two spaces apart: the first column
-// to the left, the others to the right. A short row leaves its last columns
-// empty, and no line ends in spaces.
-func alignedTable(rows [][]string) string {
-	var widths []int
-	for _, row := range rows {
-		for i, cell := range row {
-			if i == len(widths) {
-				widths = append(widths, 0)
-			}
-			widths[i] = max(widths[i], utf8.RuneCountInString(cell))
-		}
-	}
-	lines := make([]string, len(rows))
-	for r, row := range rows {
-		var line strings.Builder
-		for i, width := range widths {
-			cell := ""
-			if i < len(row) {
-				cell = row[i]
-			}
-			if i == 0 {
-				fmt.Fprintf(&line, "%-*s", width, cell)
-			} else {
-				fmt.Fprintf(&line, "  %*s", width, cell)
-			}
-		}
-		lines[r] = strings.TrimRight(line.String(), " ")
-	}
-	return strings.Join(lines, "\n")
 }
 
 // groupDigits writes n with a comma between each group of three digits:
