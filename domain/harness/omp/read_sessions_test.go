@@ -1,6 +1,7 @@
 package omp_test
 
 import (
+	"bufio"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -175,12 +176,58 @@ func TestReadSessionsSkipsAHeaderWithoutID(t *testing.T) {
 	assert.Equal(t, omp.Entries{}, got)
 }
 
-func TestReadSessionsRejectsDuplicateSessionIDs(t *testing.T) {
-	sessions := fstest.MapFS{
-		mainSessionPath:   file(header1, assistantLarge1),
-		secondSessionPath: file(header1, harnessCallSmall1),
+func TestReadSessionsRejectsConflictingSessionIDs(t *testing.T) {
+	long := longToolResult(bufio.MaxScanTokenSize + 1)
+	cases := []struct {
+		name  string
+		files fstest.MapFS
+	}{
+		{"different requests", fstest.MapFS{
+			mainSessionPath:   file(header1, assistantLarge1),
+			secondSessionPath: file(header1, harnessCallSmall1),
+		}},
+		{"repeated header in the same file", fstest.MapFS{
+			"a.jsonl": file(header1, assistantLarge1, header1, assistantLarge1),
+		}},
+		{"a longer second file", fstest.MapFS{
+			"a.jsonl": file(header1, assistantLarge1),
+			"b.jsonl": file(header1, assistantLarge1, assistantLarge2),
+		}},
+		{"a shorter second file", fstest.MapFS{
+			"a.jsonl": file(header1, assistantLarge1, assistantLarge2),
+			"b.jsonl": file(header1, assistantLarge1),
+		}},
+		{"same size, different ignored bytes before the header", fstest.MapFS{
+			"a.jsonl": file(`{"type":"title","title":"a"}`, header1, assistantLarge1),
+			"b.jsonl": file(`{"type":"title","title":"b"}`, header1, assistantLarge1),
+		}},
+		{"a different unfinished tail after a long common prefix", fstest.MapFS{
+			"a.jsonl": unterminated(header1, long, assistantLarge1, "a"),
+			"b.jsonl": unterminated(header1, long, assistantLarge1, "b"),
+		}},
 	}
-	_, err := omp.ReadSessions(sessions, usage.Period{})
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), `duplicate session ID "s1"`)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Both histories may look identical inside the report period.
+			for _, period := range []usage.Period{{}, {From: nov2At("10:03:00.000")}} {
+				got, err := omp.ReadSessions(tc.files, period)
+				assert.Error(t, err)
+				assert.Contains(t, err.Error(), `duplicate session ID "s1"`)
+				assert.Zero(t, got)
+			}
+		})
+	}
+}
+
+func TestReadSessionsSurfacesCopyComparisonErrors(t *testing.T) {
+	sessions := failingFS{
+		MapFS: fstest.MapFS{
+			"a.jsonl": file(header1, assistantLarge1),
+			"b.jsonl": file(header1, assistantLarge1),
+		},
+		path: "b.jsonl", after: int64(len(header1 + "\n")),
+	}
+	got, err := omp.ReadSessions(sessions, usage.Period{})
+	assert.IsError(t, err, errDiskRead)
+	assert.Zero(t, got)
 }

@@ -10,6 +10,16 @@ import (
 	"github.com/nirjan-dev/lucius/domain/usage"
 )
 
+func TestReportCountsCopiedCompactionOnce(t *testing.T) {
+	sessions := fstest.MapFS{
+		mainSessionPath:      file(title, header1, compaction1),
+		"copy/renamed.jsonl": file(title, header1, compaction1),
+	}
+	got, err := omp.Report(sessions, usage.Period{From: nov2At("10:02:20.000")})
+	assert.NoError(t, err)
+	assert.Equal(t, usage.CompactionTotals{Count: 1, TokensBefore: 4650, TokensAfter: 1200}, got.Context.Compactions)
+}
+
 func TestReportContext(t *testing.T) {
 	oneHarnessCall := usage.ContextTotals{
 		HarnessCalls: usage.ContextPart{Tokens: 600, Share: 10000, Requests: 1},

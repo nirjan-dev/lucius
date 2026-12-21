@@ -2,6 +2,7 @@ package omp
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -42,8 +43,8 @@ type Entries struct {
 }
 
 // ReadSessions reads the omp files under sessions. The period filters requests
-// and compactions by entry time, not sessions by start time. Session IDs must
-// be unique so each request belongs to exactly one session.
+// and compactions by entry time, not sessions by start time. Byte-identical
+// files count once. Any other repeated session ID is an error.
 func ReadSessions(sessions fs.FS, period usage.Period) (Entries, error) {
 	files, err := findSessionFiles(sessions)
 	if err != nil {
@@ -51,7 +52,10 @@ func ReadSessions(sessions fs.FS, period usage.Period) (Entries, error) {
 	}
 
 	var entries Entries
-	sources := make(map[string]sessionSource)
+	sources := sessionSources{
+		byID:   make(map[string]sessionSource),
+		copies: make(map[string]string),
+	}
 	for _, file := range files {
 		if err := entries.readSessionFile(sessions, file, period, sources); err != nil {
 			return Entries{}, err
@@ -61,7 +65,7 @@ func ReadSessions(sessions fs.FS, period usage.Period) (Entries, error) {
 	return entries, nil
 }
 
-func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usage.Period, sources map[string]sessionSource) (err error) {
+func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usage.Period, sources sessionSources) (err error) {
 	openedFile, err := sessions.Open(file)
 	if err != nil {
 		return err
@@ -95,10 +99,12 @@ func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usag
 			if e.ID == "" {
 				continue
 			}
-			if _, seen := sources[e.ID]; seen {
-				return fmt.Errorf("omp: duplicate session ID %q", e.ID)
+			if previous, seen := sources.byID[e.ID]; seen {
+				// An exact copy must collide at its first valid header,
+				// before it can add any requests or compactions.
+				return sources.checkCopy(sessions, file, previous.file, e.ID)
 			}
-			sources[e.ID] = sessionSource{file: file, parent: e.ParentSession}
+			sources.byID[e.ID] = sessionSource{file: file, parent: e.ParentSession}
 			entries.Sessions = append(entries.Sessions, e.session(at))
 			session = &entries.Sessions[len(entries.Sessions)-1]
 			legacyParent = e.legacyParent()
@@ -129,6 +135,66 @@ func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usag
 	}
 
 	return nil
+}
+
+func (sources sessionSources) checkCopy(sessions fs.FS, file, original, id string) error {
+	if file != original {
+		same, err := identicalFiles(sessions, original, file)
+		if err != nil {
+			return fmt.Errorf("omp: compare session files for %q: %w", id, err)
+		}
+		if same {
+			sources.copies[file] = original
+			return nil
+		}
+	}
+	return fmt.Errorf("omp: duplicate session ID %q", id)
+}
+
+// Reopen both files only on a collision. The header can follow other records,
+// and even an unfinished last line must match. ReadSlice bounds memory for
+// large tool results by returning fragments when the buffer fills.
+func identicalFiles(fsys fs.FS, first, second string) (same bool, err error) {
+	a, err := fsys.Open(first)
+	if err != nil {
+		return false, err
+	}
+	defer func() { err = errors.Join(err, a.Close()) }()
+	b, err := fsys.Open(second)
+	if err != nil {
+		return false, err
+	}
+	defer func() { err = errors.Join(err, b.Close()) }()
+
+	left, right := bufio.NewReader(a), bufio.NewReader(b)
+	for {
+		x, leftDone, err := readFragment(left)
+		if err != nil {
+			return false, err
+		}
+		y, rightDone, err := readFragment(right)
+		if err != nil {
+			return false, err
+		}
+		if leftDone != rightDone || !bytes.Equal(x, y) {
+			return false, nil
+		}
+		if leftDone {
+			return true, nil
+		}
+	}
+}
+
+func readFragment(r *bufio.Reader) (data []byte, done bool, err error) {
+	data, err = r.ReadSlice('\n')
+	switch {
+	case errors.Is(err, io.EOF):
+		return data, true, nil
+	case errors.Is(err, bufio.ErrBufferFull):
+		return data, false, nil
+	default:
+		return data, false, err
+	}
 }
 
 // isWithinPeriod reports whether timestamp falls in period: at or after From,

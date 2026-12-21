@@ -131,6 +131,46 @@ func TestReportProjectInstructions(t *testing.T) {
 	})
 }
 
+func TestReportCountsCopiedSubagentOnce(t *testing.T) {
+	// The reviewer names the second copy, not the one discovered first.
+	scout := func() *fstest.MapFile {
+		return file(title, taskHeader, initScout, assistantLarge1, harnessCallSmall1, compaction1)
+	}
+	sessions := fstest.MapFS{
+		mainSessionPath:        file(header1, assistantLarge2),
+		"backup/Explore.jsonl": scout(),
+		"work/Explore.jsonl":   scout(),
+		"work/Review.jsonl":    file(taskWithParent("s4", "/sessions/work/Explore.jsonl"), initReviewer, assistantMedium1),
+	}
+
+	got, err := omp.Report(sessions, usage.Period{})
+	assert.NoError(t, err)
+	want := []usage.SessionTotals{
+		{
+			Session: usage.Session{
+				ID: "s3", ParentID: "s1", Kind: usage.SubagentSessionKind, Agent: "CodeScout",
+				Project: "shop", StartedAt: *nov2At("10:00:01.000"),
+			},
+			Requests: 2, TotalTokens: 5220, Cost: 14_700_000, CostIncludingSubagents: 18_750_000,
+			StartupPromptTokens: new(int64(4400)), PeakPromptTokens: new(int64(4400)),
+		},
+		{
+			Session:  usage.Session{ID: "s1", Kind: usage.MainSessionKind, Project: "shop", StartedAt: *nov2At("10:00:00.000")},
+			Requests: 1, TotalTokens: 4650, Cost: 7_312_500, CostIncludingSubagents: 26_062_500,
+			StartupPromptTokens: new(int64(4550)), PeakPromptTokens: new(int64(4550)),
+		},
+		{
+			Session: usage.Session{
+				ID: "s4", ParentID: "s3", Kind: usage.SubagentSessionKind, Agent: "reviewer",
+				Project: "shop", StartedAt: *nov2At("10:00:05.000"),
+			},
+			Requests: 1, TotalTokens: 3150, Cost: 4_050_000, CostIncludingSubagents: 4_050_000,
+			StartupPromptTokens: new(int64(3000)), PeakPromptTokens: new(int64(3000)),
+		},
+	}
+	assert.Equal(t, want, got.Sessions)
+}
+
 func TestReportNestedSessions(t *testing.T) {
 	const scoutPath = sessionDir + "Explore.jsonl"
 	reviewHeader := taskWithParent("s4", "/sessions/"+scoutPath)

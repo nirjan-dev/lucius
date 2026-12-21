@@ -65,6 +65,24 @@ func TestReadSessionsNamedParents(t *testing.T) {
 			parents: map[string]string{"s2": "", "s3": "s1", "s4": "s3"},
 		},
 		{
+			name: "two matching paths to copies identify one parent",
+			files: fstest.MapFS{
+				scoutPath:       file(taskHeader),
+				"Explore.jsonl": file(taskHeader),
+				"Review.jsonl":  file(review, assistantMedium1),
+			},
+			parents: map[string]string{"s3": "s1", "s4": "s3"},
+		},
+		{
+			name: "a copied file with two headers still has no unique parent ID",
+			files: fstest.MapFS{
+				"archive/Copy.jsonl": file(header2, taskHeader),
+				"work/Copy.jsonl":    file(header2, taskHeader),
+				"Review.jsonl":       file(taskWithParent("s4", "/sessions/work/Copy.jsonl"), assistantMedium1),
+			},
+			parents: map[string]string{"s2": "", "s3": "s1", "s4": ""},
+		},
+		{
 			name: "two matching relative paths leave the parent unresolved",
 			files: fstest.MapFS{
 				scoutPath:       file(taskHeader),

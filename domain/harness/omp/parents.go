@@ -7,6 +7,11 @@ import (
 	"github.com/nirjan-dev/lucius/domain/usage"
 )
 
+type sessionSources struct {
+	byID   map[string]sessionSource
+	copies map[string]string // copied path to the first identical file
+}
+
 // sessionSource stays in the parser. Only the resolved parent ID leaves it.
 type sessionSource struct {
 	file   string // relative to the sessions folder
@@ -15,14 +20,14 @@ type sessionSource struct {
 
 // Resolve links after all headers and initializations have been read. A
 // subagent can precede its parent, and a legacy link alone isn't delegation.
-func resolveParents(sessions []usage.Session, sources map[string]sessionSource) {
+func resolveParents(sessions []usage.Session, sources sessionSources) {
 	var idsByFile map[string]string
 	for i := range sessions {
 		s := &sessions[i]
 		if s.Kind != usage.SubagentSessionKind {
 			continue
 		}
-		ref := sources[s.ID].parent
+		ref := sources.byID[s.ID].parent
 		if id, ok := explicitParentID(ref); ok {
 			s.ParentID = id
 			continue
@@ -30,12 +35,15 @@ func resolveParents(sessions []usage.Session, sources map[string]sessionSource) 
 
 		// Only named files such as Explore.jsonl need a lookup.
 		if idsByFile == nil {
-			idsByFile = make(map[string]string, len(sources))
-			for id, source := range sources {
+			idsByFile = make(map[string]string, len(sources.byID)+len(sources.copies))
+			for id, source := range sources.byID {
 				if _, seen := idsByFile[source.file]; seen {
 					id = "" // Multiple headers: the file has no unique ID.
 				}
 				idsByFile[source.file] = id
+			}
+			for alias, original := range sources.copies {
+				idsByFile[alias] = idsByFile[original]
 			}
 		}
 		s.ParentID = namedParentID(ref, idsByFile)
@@ -63,12 +71,12 @@ func explicitParentID(ref string) (string, bool) {
 }
 
 // namedParentID matches a complete discovered file path at a component
-// boundary. Both the matching path and its header ID must be unique.
+// boundary. All matching paths must identify the same single session.
 func namedParentID(ref string, idsByFile map[string]string) string {
 	var match string
 	for {
 		if id, ok := idsByFile[ref]; ok {
-			if id == "" || match != "" {
+			if id == "" || (match != "" && match != id) {
 				return ""
 			}
 			match = id
