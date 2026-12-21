@@ -61,9 +61,65 @@ func parseSince(value string) (time.Duration, error) {
 // reportOutput is what `lucius report --format json` prints: the CLI's output
 // contract, separate from the domain's types.
 type reportOutput struct {
-	Models  []modelOutput `json:"models"`
-	Period  periodOutput  `json:"period"`
-	Context contextOutput `json:"context"`
+	Models        []modelOutput       `json:"models"`
+	Period        periodOutput        `json:"period"`
+	Context       contextOutput       `json:"context"`
+	HarnessCalls  []harnessCallOutput `json:"harness_calls"`
+	SessionGroups sessionGroupsOutput `json:"session_groups"`
+	Sessions      []sessionOutput     `json:"sessions"`
+}
+
+type sessionGroupsOutput struct {
+	ByKind    []sessionGroupOutput `json:"by_kind"`
+	ByAgent   []sessionGroupOutput `json:"by_agent"`
+	ByProject []projectGroupOutput `json:"by_project"`
+}
+
+type sessionGroupOutput struct {
+	Name                    string      `json:"name"`
+	Sessions                int         `json:"sessions"`
+	Requests                int         `json:"requests"`
+	Cost                    json.Number `json:"cost_usd"`
+	StartupSessions         int         `json:"startup_sessions"`
+	StartupPromptTokens     int64       `json:"startup_prompt_tokens"`
+	MeanStartupPromptTokens *float64    `json:"mean_startup_prompt_tokens"`
+}
+
+type projectGroupOutput struct {
+	sessionGroupOutput
+	InstructionSamples    int      `json:"instruction_samples"`
+	MeanInstructionTokens *float64 `json:"mean_instruction_tokens"`
+}
+
+type sessionOutput struct {
+	ID                       string      `json:"id"`
+	ParentID                 *string     `json:"parent_id"`
+	Project                  string      `json:"project"`
+	Kind                     string      `json:"kind"`
+	Agent                    string      `json:"agent"`
+	StartedAt                time.Time   `json:"started_at"`
+	Requests                 int         `json:"requests"`
+	TotalTokens              int64       `json:"total_tokens"`
+	Cost                     json.Number `json:"cost_usd"`
+	CostIncludingSubagents   json.Number `json:"cost_including_subagents_usd"`
+	StartupPromptTokens      *int64      `json:"startup_prompt_tokens"`
+	PeakPromptTokens         *int64      `json:"peak_prompt_tokens"`
+	MessagesGrowthPerRequest *float64    `json:"messages_growth_per_request"`
+}
+
+type harnessCallOutput struct {
+	Category     string          `json:"category"`
+	Requests     int             `json:"requests"`
+	PromptTokens int64           `json:"prompt_tokens"`
+	Cost         json.Number     `json:"cost_usd"`
+	Purposes     []purposeOutput `json:"purposes"`
+}
+
+type purposeOutput struct {
+	Purpose      string      `json:"purpose"`
+	Requests     int         `json:"requests"`
+	PromptTokens int64       `json:"prompt_tokens"`
+	Cost         json.Number `json:"cost_usd"`
 }
 
 // contextOutput is the context section: five categories of prompt tokens that
@@ -122,9 +178,16 @@ type modelOutput struct {
 
 func newReportOutput(r usage.Report) reportOutput {
 	out := reportOutput{
-		Models:  []modelOutput{}, // [] rather than null when empty
-		Period:  periodOutput{From: r.Period.From, To: r.Period.To},
-		Context: newContextOutput(r.Context),
+		Models:       []modelOutput{}, // [] rather than null when empty
+		Period:       periodOutput{From: r.Period.From, To: r.Period.To},
+		Context:      newContextOutput(r.Context),
+		HarnessCalls: make([]harnessCallOutput, len(r.HarnessCalls)),
+		SessionGroups: sessionGroupsOutput{
+			ByKind:    newSessionGroupOutputs(r.SessionGroups.ByKind),
+			ByAgent:   newSessionGroupOutputs(r.SessionGroups.ByAgent),
+			ByProject: newProjectGroupOutputs(r.SessionGroups.ByProject),
+		},
+		Sessions: make([]sessionOutput, len(r.Sessions)),
 	}
 	for _, m := range r.Models {
 		out.Models = append(out.Models, modelOutput{
@@ -138,6 +201,85 @@ func newReportOutput(r usage.Report) reportOutput {
 			Cost:         json.Number(dollars(m.Cost)),
 			CacheHitRate: int64(m.CacheHitRate),
 		})
+	}
+	for i, c := range r.HarnessCalls {
+		out.HarnessCalls[i] = newHarnessCallOutput(c)
+	}
+	for i := range r.Sessions {
+		out.Sessions[i] = newSessionOutput(&r.Sessions[i])
+	}
+	return out
+}
+
+func newSessionGroupOutputs(groups []usage.SessionGroupTotals) []sessionGroupOutput {
+	out := make([]sessionGroupOutput, len(groups))
+	for i := range groups {
+		out[i] = newSessionGroupOutput(&groups[i])
+	}
+	return out
+}
+
+func newProjectGroupOutputs(groups []usage.SessionGroupTotals) []projectGroupOutput {
+	out := make([]projectGroupOutput, len(groups))
+	for i := range groups {
+		group := &groups[i]
+		out[i] = projectGroupOutput{
+			sessionGroupOutput:    newSessionGroupOutput(group),
+			InstructionSamples:    group.InstructionSamples,
+			MeanInstructionTokens: group.MeanInstructionTokens,
+		}
+	}
+	return out
+}
+
+func newSessionGroupOutput(group *usage.SessionGroupTotals) sessionGroupOutput {
+	return sessionGroupOutput{
+		Name:                    group.Name,
+		Sessions:                group.Sessions,
+		Requests:                group.Requests,
+		Cost:                    json.Number(dollars(group.Cost)),
+		StartupSessions:         group.StartupSessions,
+		StartupPromptTokens:     group.StartupPromptTokens,
+		MeanStartupPromptTokens: group.MeanStartupPromptTokens,
+	}
+}
+
+func newSessionOutput(t *usage.SessionTotals) sessionOutput {
+	out := sessionOutput{
+		ID:                       t.Session.ID,
+		Project:                  t.Session.Project,
+		Kind:                     string(t.Session.Kind),
+		Agent:                    t.Session.Agent,
+		StartedAt:                t.Session.StartedAt.UTC(),
+		Requests:                 t.Requests,
+		TotalTokens:              t.TotalTokens,
+		Cost:                     json.Number(dollars(t.Cost)),
+		CostIncludingSubagents:   json.Number(dollars(t.CostIncludingSubagents)),
+		StartupPromptTokens:      t.StartupPromptTokens,
+		PeakPromptTokens:         t.PeakPromptTokens,
+		MessagesGrowthPerRequest: t.MessagesGrowthPerRequest,
+	}
+	if t.Session.ParentID != "" {
+		out.ParentID = &t.Session.ParentID
+	}
+	return out
+}
+
+func newHarnessCallOutput(c usage.HarnessCallTotals) harnessCallOutput {
+	out := harnessCallOutput{
+		Category:     string(c.Category),
+		Requests:     c.Requests,
+		PromptTokens: c.PromptTokens,
+		Cost:         json.Number(dollars(c.Cost)),
+		Purposes:     make([]purposeOutput, len(c.Purposes)),
+	}
+	for i, p := range c.Purposes {
+		out.Purposes[i] = purposeOutput{
+			Purpose:      p.Purpose,
+			Requests:     p.Requests,
+			PromptTokens: p.PromptTokens,
+			Cost:         json.Number(dollars(p.Cost)),
+		}
 	}
 	return out
 }

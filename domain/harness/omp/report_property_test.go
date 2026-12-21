@@ -39,16 +39,25 @@ func TestPropertyReportAgreesWithTotals(t *testing.T) {
 	})
 }
 
-// Spreading the same request lines over several session files, main and
-// subagent, gives the same report as one file.
-func TestPropertySplittingIntoFilesChangesNothing(t *testing.T) {
+// Splitting requests across files changes which session owns them, not
+// the period or the usage measured across all sessions.
+func TestPropertySplittingIntoFilesPreservesAggregateUsage(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		ls := lines(requestLinesGen().Draw(t, "requests"))
 
 		one := mustReport(t, singleSession(ls))
 		split := mustReport(t, splitAcrossFiles(t, ls))
-		if !reflect.DeepEqual(one, split) {
-			t.Fatalf("splitting changed the report\none file: %+v\nsplit:    %+v", one, split)
+		if !reflect.DeepEqual(one.Period, split.Period) {
+			t.Fatalf("splitting changed the period\none file: %+v\nsplit:    %+v", one.Period, split.Period)
+		}
+		if !reflect.DeepEqual(one.Models, split.Models) {
+			t.Fatalf("splitting changed models\none file: %+v\nsplit:    %+v", one.Models, split.Models)
+		}
+		if !reflect.DeepEqual(one.Context, split.Context) {
+			t.Fatalf("splitting changed context\none file: %+v\nsplit:    %+v", one.Context, split.Context)
+		}
+		if !reflect.DeepEqual(one.HarnessCalls, split.HarnessCalls) {
+			t.Fatalf("splitting changed harness calls\none file: %+v\nsplit:    %+v", one.HarnessCalls, split.HarnessCalls)
 		}
 	})
 }

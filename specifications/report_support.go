@@ -85,6 +85,123 @@ var blogRequestsOnlyContext = usage.ContextTotals{
 	PromptTokens:    6500,
 }
 
+// The recap in shop costs more than both titles together, so it comes first.
+var everyHarnessCall = []usage.HarnessCallTotals{
+	{
+		Category: usage.FeatureCategory, Requests: 3, PromptTokens: 4100, Cost: 4_800_000,
+		Purposes: []usage.PurposeTotals{
+			{Purpose: "recap", Requests: 1, PromptTokens: 3000, Cost: 3_500_000},
+			{Purpose: "title", Requests: 2, PromptTokens: 1100, Cost: 1_300_000},
+		},
+	},
+}
+
+var blogHarnessCallsOnly = []usage.HarnessCallTotals{
+	{
+		Category: usage.FeatureCategory, Requests: 1, PromptTokens: 500, Cost: 600_000,
+		Purposes: []usage.PurposeTotals{
+			{Purpose: "title", Requests: 1, PromptTokens: 500, Cost: 600_000},
+		},
+	},
+}
+
+// Explore's work belongs to shop, but not to the main sessions' spend.
+var everySessionGroup = usage.SessionGroups{
+	ByKind: []usage.SessionGroupTotals{
+		{
+			Name: "main", Sessions: 2, Requests: 9, Cost: 130_450_000,
+			StartupSessions: 2, StartupPromptTokens: 10_400, MeanStartupPromptTokens: new(5200.0),
+		},
+		{
+			Name: "subagent", Sessions: 1, Requests: 2, Cost: 25_700_000,
+			StartupSessions: 1, StartupPromptTokens: 7000, MeanStartupPromptTokens: new(7000.0),
+		},
+	},
+	ByAgent: []usage.SessionGroupTotals{
+		{
+			Name: "explore", Sessions: 1, Requests: 2, Cost: 25_700_000,
+			StartupSessions: 1, StartupPromptTokens: 7000, MeanStartupPromptTokens: new(7000.0),
+		},
+	},
+	ByProject: []usage.SessionGroupTotals{
+		{
+			Name: "shop", Sessions: 2, Requests: 9, Cost: 105_550_000,
+			StartupSessions: 2, StartupPromptTokens: 11_400, MeanStartupPromptTokens: new(5700.0),
+			// Three main prompts at 1500 tokens and one delegated prompt at 3500.
+			// The aborted reply has no estimate; later replies reuse earlier estimates.
+			InstructionSamples: 4, MeanInstructionTokens: new(2000.0),
+		},
+		blogGroup,
+	},
+}
+
+var blogGroup = usage.SessionGroupTotals{
+	Name: "blog", Sessions: 1, Requests: 2, Cost: 50_600_000,
+	StartupSessions: 1, StartupPromptTokens: 6000, MeanStartupPromptTokens: new(6000.0),
+	InstructionSamples: 1, MeanInstructionTokens: new(1500.0),
+}
+
+var blogSessionGroupsOnly = usage.SessionGroups{
+	ByKind: []usage.SessionGroupTotals{
+		{
+			Name: "main", Sessions: 1, Requests: 2, Cost: 50_600_000,
+			StartupSessions: 1, StartupPromptTokens: 6000, MeanStartupPromptTokens: new(6000.0),
+		},
+	},
+	ByAgent:   []usage.SessionGroupTotals{},
+	ByProject: []usage.SessionGroupTotals{blogGroup},
+}
+
+const shopSessionID = "019a4b10-0000-7000-8000-000000000101"
+
+var blogSession = usage.SessionTotals{
+	Session: usage.Session{
+		ID:        "019a4b10-0000-7000-8000-000000000103",
+		Project:   "blog",
+		Kind:      usage.MainSessionKind,
+		StartedAt: time.Date(2026, time.November, 3, 9, 0, 0, 0, time.UTC),
+	},
+	Requests: 2, TotalTokens: 7120, Cost: 50_600_000,
+	CostIncludingSubagents: 50_600_000,
+	StartupPromptTokens:    new(int64(6000)), PeakPromptTokens: new(int64(6000)),
+}
+
+// Sessions are ordered by their own cost. Shop's main session counts its
+// aborted request and both harness calls. Only its cost including subagents
+// also counts the explore subagent's work.
+var everySession = []usage.SessionTotals{
+	{
+		Session: usage.Session{
+			ID:        shopSessionID,
+			Project:   "shop",
+			Kind:      usage.MainSessionKind,
+			StartedAt: time.Date(2026, time.November, 2, 10, 0, 0, 0, time.UTC),
+		},
+		Requests: 7, TotalTokens: 32170, Cost: 79_850_000,
+		CostIncludingSubagents: 105_550_000,
+		StartupPromptTokens:    new(int64(4400)), PeakPromptTokens: new(int64(9000)),
+		// Messages: 900, 2,900, 4,000, then an abort breaks the sequence before 5,500.
+		MessagesGrowthPerRequest: new(1550.0),
+	},
+	blogSession,
+	{
+		Session: usage.Session{
+			ID:        "019a4b10-0000-7000-8000-000000000102",
+			ParentID:  shopSessionID,
+			Project:   "shop",
+			Kind:      usage.SubagentSessionKind,
+			Agent:     "explore",
+			StartedAt: time.Date(2026, time.November, 2, 10, 1, 21, 0, time.UTC),
+		},
+		Requests: 2, TotalTokens: 14150, Cost: 25_700_000,
+		CostIncludingSubagents: 25_700_000,
+		StartupPromptTokens:    new(int64(7000)), PeakPromptTokens: new(int64(7000)),
+		MessagesGrowthPerRequest: nil, // a compaction separates the two replies
+	},
+}
+
+var blogSessionOnly = []usage.SessionTotals{blogSession}
+
 func happyPathSessions(t *testing.T) fs.FS {
 	t.Helper()
 	sessions, err := fs.Sub(testdata, "testdata/omp/happy-path/sessions")
@@ -101,6 +218,22 @@ func assertPeriodHasNoStartOrEnd(t *testing.T, period usage.Period) {
 // nowTolerance is how far a report's "now" may lie from the test's: the report
 // takes its own reading of the clock while it runs, and may round it.
 const nowTolerance = 10 * time.Second
+
+func assertSessions(t *testing.T, want, got []usage.SessionTotals) {
+	t.Helper()
+	assert.Equal(t, len(want), len(got), "number of sessions")
+
+	// Ship moves every time together so blog's title call finishes now.
+	// Allow clock skew only on that shift; the gaps between starts are exact.
+	shift := got[0].Session.StartedAt.Sub(want[0].Session.StartedAt)
+	newest := time.Date(2026, time.November, 3, 9, 0, 41, 0, time.UTC).Add(shift)
+	assert.True(t, time.Since(newest).Abs() <= nowTolerance, "session starts put the newest request at %s, not now", newest)
+
+	for i, session := range want {
+		session.Session.StartedAt = session.Session.StartedAt.Add(shift)
+		assert.Equal(t, session, got[i])
+	}
+}
 
 func assertPeriodStartsAgoAndEndsNow(t *testing.T, ago time.Duration, period usage.Period) {
 	t.Helper()

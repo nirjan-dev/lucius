@@ -159,6 +159,15 @@ func TestReport(t *testing.T) {
 			want:     onlyLarge1AndThenHarnessCallSmall1,
 		},
 		{
+			name: "three copies contribute one reply and one harness call",
+			sessions: fstest.MapFS{
+				"a.jsonl": file(title, header1, longToolResult(bufio.MaxScanTokenSize+1), assistantLarge1, harnessCallSmall1),
+				"b.jsonl": file(title, header1, longToolResult(bufio.MaxScanTokenSize+1), assistantLarge1, harnessCallSmall1),
+				"c.jsonl": file(title, header1, longToolResult(bufio.MaxScanTokenSize+1), assistantLarge1, harnessCallSmall1),
+			},
+			want: onlyLarge1AndThenHarnessCallSmall1,
+		},
+		{
 			name:     "a harness call before the session header is skipped",
 			sessions: fstest.MapFS{mainSessionPath: file(harnessCallSmall1, header1, assistantLarge1)},
 			want:     onlyLarge1,

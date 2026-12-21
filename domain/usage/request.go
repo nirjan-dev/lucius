@@ -2,6 +2,8 @@ package usage
 
 // Request is one model call inside a Session, with its tokens and cost.
 type Request struct {
+	SessionID  string
+	EntryID    string // the harness's ID for this entry, not its parent
 	Model      string
 	Input      int64
 	Output     int64
@@ -13,6 +15,15 @@ type Request struct {
 	// Purpose is what a harness call was for, such as "title"; empty for the
 	// session's own requests.
 	Purpose string
+	// FirstAssistant marks the session's first non-harness request in file
+	// order, before any period filter is applied.
+	FirstAssistant bool
+	// AfterContextBreak marks the next assistant request after a compaction
+	// or an assistant request excluded from the report period.
+	AfterContextBreak bool
+	// FirstAfterUserPrompt marks the first assistant request after a user
+	// prompt, even if that request has no context composition.
+	FirstAfterUserPrompt bool
 }
 
 // PromptTokens is everything the request sent the model: input + cache read +
@@ -27,6 +38,11 @@ func (r Request) PromptTokens() int64 {
 type Composition struct {
 	ToolDefinitions int64
 	Instructions    int64
+}
+
+// messages can be negative when the harness overestimates the other parts.
+func (c *Composition) messages(prompt int64) int64 {
+	return prompt - c.ToolDefinitions - c.Instructions
 }
 
 // Compaction is the point where the harness shrank a session's context, with

@@ -1,6 +1,9 @@
 package omp_test
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // Test inputs: single omp session lines in omp 19.1.1's real shapes, cut down
 // to the fields Lucius reads. Join them with "\n" to build a session file.
@@ -11,10 +14,36 @@ const (
 	header1 = `{"type":"session","version":3,"id":"s1","timestamp":"2026-11-02T10:00:00.000Z","cwd":"/srv/dev/shop"}`
 	header2 = `{"type":"session","version":3,"id":"s2","timestamp":"2026-11-03T09:00:00.000Z","cwd":"/srv/dev/blog"}`
 
+	headerWithoutID = `{"type":"session","version":3,"timestamp":"2026-11-02T10:00:00.000Z","cwd":"/srv/dev/shop"}`
+
 	// header2 with its timestamp missing, or not a time.
 	header2NoTimestamp  = `{"type":"session","version":3,"id":"s2","cwd":"/srv/dev/blog"}`
 	header2BadTimestamp = `{"type":"session","version":3,"id":"s2","timestamp":"yesterday","cwd":"/srv/dev/blog"}`
 )
+
+// A parent link can mean delegation, a fork or a continuation. Older
+// headers don't say which. The file name need not match the agent name.
+const (
+	linkedHeaderFields = `{"type":"session","version":3,"id":"s3","timestamp":"2026-11-02T10:00:01.000Z","cwd":"/srv/dev/shop","parentSession":"/sessions/` + mainSessionPath + `"`
+	legacyHeader       = linkedHeaderFields + `}`
+	taskHeader         = linkedHeaderFields + `,"forkTrigger":"task"}`
+	forkHeader         = linkedHeaderFields + `,"forkTrigger":"fork"}`
+	retryHeader        = linkedHeaderFields + `,"forkTrigger":"retry"}`
+	continuationHeader = linkedHeaderFields + `,"continuationOf":"s1"}`
+
+	initUnnamed  = `{"type":"session_init","id":"i1","timestamp":"2026-11-02T10:00:02.000Z","modelRole":"smol"}`
+	initScout    = `{"type":"session_init","id":"i2","timestamp":"2026-11-02T10:00:03.000Z","agent":"CodeScout","modelRole":"smol"}`
+	initReviewer = `{"type":"session_init","id":"i3","timestamp":"2026-11-02T10:00:06.000Z","agent":"reviewer"}`
+)
+
+// taskWithParent is a subagent header. omp can record the parent by ID or
+// by the path its session file had when the task was started.
+func taskWithParent(id, parent string) string {
+	return fmt.Sprintf(`{"type":"session","version":3,"id":%q,"timestamp":"2026-11-02T10:00:05.000Z","cwd":"/srv/dev/shop","parentSession":%q,"forkTrigger":"task"}`, id, parent)
+}
+
+// Delegation can change the working directory without changing the parent link.
+var blogTaskHeader = strings.Replace(taskHeader, "/srv/dev/shop", "/srv/dev/blog", 1)
 
 // Requests: assistant messages. Each entry's timestamp is when omp recorded
 // the finished request, on 2 November 2026 after header1's 10:00:00.
@@ -36,6 +65,8 @@ const (
 	// 2200, instructions 3520 - 2200 = 1320, so messages 4400 - 3520 = 880;
 	// exactly 50%, 30% and 20%.
 	assistantLarge1WithSnapshot = `{"type":"message","id":"c4","parentId":"e3","timestamp":"2026-11-02T10:00:30.000Z","message":{"role":"assistant","provider":"acme","model":"large-1","usage":{"input":1000,"output":200,"cacheRead":3000,"cacheWrite":400,"cost":{"total":0.014}},"stopReason":"toolUse","contextSnapshot":{"promptTokens":4400,"nonMessageTokens":3520,"toolSchemaTokens":2200,"compactionEpoch":0}}}`
+	// assistantLarge2's usage: prompt 4550 minus 3500 non-message tokens leaves 1050.
+	assistantLarge2WithSnapshot = `{"type":"message","id":"c7","parentId":"e5","timestamp":"2026-11-02T10:01:20.000Z","message":{"role":"assistant","provider":"acme","model":"large-1","usage":{"input":500,"output":100,"cacheRead":4000,"cacheWrite":50,"cost":{"total":0.0073125}},"stopReason":"toolUse","contextSnapshot":{"promptTokens":4550,"nonMessageTokens":3500,"toolSchemaTokens":2200,"compactionEpoch":0}}}`
 	// assistantMedium1's usage (prompt 3000) on a model that loads tool
 	// schemas on demand: tool definitions 0, instructions 2500, messages 500.
 	assistantMedium1NoToolSchemas = `{"type":"message","id":"c8","parentId":"e7","timestamp":"2026-11-02T10:02:05.000Z","message":{"role":"assistant","provider":"acme","model":"medium-1","usage":{"input":700,"output":150,"cacheRead":2000,"cacheWrite":300,"cost":{"total":0.00405}},"stopReason":"stop","contextSnapshot":{"promptTokens":3000,"nonMessageTokens":2500,"toolSchemaTokens":0,"compactionEpoch":0}}}`
@@ -58,6 +89,18 @@ const (
 	// acme/small-1 at 10:02:10, purpose title: input 600, output 20, no cache; cost $0.0007.
 	harnessCallSmall1 = `{"type":"model_usage","id":"e9","parentId":"e8","timestamp":"2026-11-02T10:02:10.000Z","purpose":"title","provider":"acme","model":"small-1","usage":{"input":600,"output":20,"cacheRead":0,"cacheWrite":0,"cost":{"total":0.0007}},"completion":{"reply":"<title>Add price filter</title>"}}`
 )
+
+var (
+	assistantWithoutID        = strings.Replace(assistantLarge1, `"id":"e4",`, "", 1)
+	harnessCallWithoutID      = strings.Replace(harnessCallSmall1, `"id":"e9",`, "", 1)
+	harnessCallWithoutPurpose = strings.Replace(harnessCallSmall1, `"purpose":"title",`, "", 1)
+)
+
+// harnessCallWithPurpose keeps the usage of harnessCallSmall1 but changes
+// what omp recorded the call was for.
+func harnessCallWithPurpose(purpose string) string {
+	return strings.Replace(harnessCallSmall1, `"purpose":"title"`, `"purpose":"`+purpose+`"`, 1)
+}
 
 // Requests whose entry timestamp and message timestamp (epoch milliseconds)
 // fall on different sides of 10:01:00, so a test shows which one is the

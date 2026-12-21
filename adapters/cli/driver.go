@@ -58,6 +58,131 @@ type reportJSON struct {
 			TokensAfter  int64 `json:"tokens_after"`
 		} `json:"compactions"`
 	} `json:"context"`
+	HarnessCalls  []harnessCallJSON `json:"harness_calls"`
+	SessionGroups struct {
+		ByKind    []sessionGroupJSON `json:"by_kind"`
+		ByAgent   []sessionGroupJSON `json:"by_agent"`
+		ByProject []sessionGroupJSON `json:"by_project"`
+	} `json:"session_groups"`
+	Sessions []sessionJSON `json:"sessions"`
+}
+
+type sessionGroupJSON struct {
+	Name                    string      `json:"name"`
+	Sessions                int         `json:"sessions"`
+	Requests                int         `json:"requests"`
+	Cost                    json.Number `json:"cost_usd"`
+	StartupSessions         int         `json:"startup_sessions"`
+	StartupPromptTokens     int64       `json:"startup_prompt_tokens"`
+	MeanStartupPromptTokens *float64    `json:"mean_startup_prompt_tokens"`
+	InstructionSamples      int         `json:"instruction_samples"`
+	MeanInstructionTokens   *float64    `json:"mean_instruction_tokens"`
+}
+
+func decodeSessionGroups(key string, groups []sessionGroupJSON) ([]usage.SessionGroupTotals, error) {
+	totals := make([]usage.SessionGroupTotals, len(groups))
+	for i, group := range groups {
+		cost, err := nanoUSD(group.Cost)
+		if err != nil {
+			return nil, fmt.Errorf("decode lucius report: session_groups.%s[%d].cost_usd: %w", key, i, err)
+		}
+		totals[i] = usage.SessionGroupTotals{
+			Name:                    group.Name,
+			Sessions:                group.Sessions,
+			Requests:                group.Requests,
+			Cost:                    cost,
+			StartupSessions:         group.StartupSessions,
+			StartupPromptTokens:     group.StartupPromptTokens,
+			MeanStartupPromptTokens: group.MeanStartupPromptTokens,
+			InstructionSamples:      group.InstructionSamples,
+			MeanInstructionTokens:   group.MeanInstructionTokens,
+		}
+	}
+	return totals, nil
+}
+
+type sessionJSON struct {
+	ID                       string      `json:"id"`
+	ParentID                 string      `json:"parent_id"` // null leaves the ID empty
+	Project                  string      `json:"project"`
+	Kind                     string      `json:"kind"`
+	Agent                    string      `json:"agent"`
+	StartedAt                time.Time   `json:"started_at"`
+	Requests                 int         `json:"requests"`
+	TotalTokens              int64       `json:"total_tokens"`
+	Cost                     json.Number `json:"cost_usd"`
+	CostIncludingSubagents   json.Number `json:"cost_including_subagents_usd"`
+	StartupPromptTokens      *int64      `json:"startup_prompt_tokens"`
+	PeakPromptTokens         *int64      `json:"peak_prompt_tokens"`
+	MessagesGrowthPerRequest *float64    `json:"messages_growth_per_request"`
+}
+
+func (s sessionJSON) totals() (usage.SessionTotals, error) {
+	cost, err := nanoUSD(s.Cost)
+	if err != nil {
+		return usage.SessionTotals{}, fmt.Errorf("cost_usd: %w", err)
+	}
+	costIncludingSubagents, err := nanoUSD(s.CostIncludingSubagents)
+	if err != nil {
+		return usage.SessionTotals{}, fmt.Errorf("cost_including_subagents_usd: %w", err)
+	}
+	return usage.SessionTotals{
+		Session: usage.Session{
+			ID:        s.ID,
+			ParentID:  s.ParentID,
+			Project:   s.Project,
+			Kind:      usage.SessionKind(s.Kind),
+			Agent:     s.Agent,
+			StartedAt: s.StartedAt,
+		},
+		Requests:                 s.Requests,
+		TotalTokens:              s.TotalTokens,
+		Cost:                     cost,
+		CostIncludingSubagents:   costIncludingSubagents,
+		StartupPromptTokens:      s.StartupPromptTokens,
+		PeakPromptTokens:         s.PeakPromptTokens,
+		MessagesGrowthPerRequest: s.MessagesGrowthPerRequest,
+	}, nil
+}
+
+type harnessCallJSON struct {
+	Category     string      `json:"category"`
+	Requests     int         `json:"requests"`
+	PromptTokens int64       `json:"prompt_tokens"`
+	Cost         json.Number `json:"cost_usd"`
+	Purposes     []struct {
+		Purpose      string      `json:"purpose"`
+		Requests     int         `json:"requests"`
+		PromptTokens int64       `json:"prompt_tokens"`
+		Cost         json.Number `json:"cost_usd"`
+	} `json:"purposes"`
+}
+
+func (c harnessCallJSON) totals() (usage.HarnessCallTotals, error) {
+	cost, err := nanoUSD(c.Cost)
+	if err != nil {
+		return usage.HarnessCallTotals{}, fmt.Errorf("cost_usd: %w", err)
+	}
+	totals := usage.HarnessCallTotals{
+		Category:     usage.HarnessCallCategory(c.Category),
+		Requests:     c.Requests,
+		PromptTokens: c.PromptTokens,
+		Cost:         cost,
+		Purposes:     make([]usage.PurposeTotals, len(c.Purposes)),
+	}
+	for i, p := range c.Purposes {
+		cost, err := nanoUSD(p.Cost)
+		if err != nil {
+			return usage.HarnessCallTotals{}, fmt.Errorf("purposes[%d].cost_usd: %w", i, err)
+		}
+		totals.Purposes[i] = usage.PurposeTotals{
+			Purpose:      p.Purpose,
+			Requests:     p.Requests,
+			PromptTokens: p.PromptTokens,
+			Cost:         cost,
+		}
+	}
+	return totals, nil
 }
 
 type contextPartJSON struct {
@@ -168,6 +293,34 @@ func (d Driver) report(flags ...string) (usage.Report, error) {
 			TokensBefore: out.Context.Compactions.TokensBefore,
 			TokensAfter:  out.Context.Compactions.TokensAfter,
 		},
+	}
+	report.HarnessCalls = make([]usage.HarnessCallTotals, len(out.HarnessCalls))
+	for i, c := range out.HarnessCalls {
+		totals, err := c.totals()
+		if err != nil {
+			return usage.Report{}, fmt.Errorf("decode lucius report: harness_calls[%d]: %w", i, err)
+		}
+		report.HarnessCalls[i] = totals
+	}
+	report.SessionGroups.ByKind, err = decodeSessionGroups("by_kind", out.SessionGroups.ByKind)
+	if err != nil {
+		return usage.Report{}, err
+	}
+	report.SessionGroups.ByAgent, err = decodeSessionGroups("by_agent", out.SessionGroups.ByAgent)
+	if err != nil {
+		return usage.Report{}, err
+	}
+	report.SessionGroups.ByProject, err = decodeSessionGroups("by_project", out.SessionGroups.ByProject)
+	if err != nil {
+		return usage.Report{}, err
+	}
+	report.Sessions = make([]usage.SessionTotals, len(out.Sessions))
+	for i, s := range out.Sessions {
+		totals, err := s.totals()
+		if err != nil {
+			return usage.Report{}, fmt.Errorf("decode lucius report: sessions[%d]: %w", i, err)
+		}
+		report.Sessions[i] = totals
 	}
 	return report, nil
 }

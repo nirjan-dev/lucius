@@ -2,6 +2,7 @@ package omp
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -13,78 +14,187 @@ import (
 )
 
 // Report reads every omp session file under sessions and builds the report
-// for period: the models section from their requests, and the context
-// section from their requests and compactions.
+// from the requests and compactions in period.
 func Report(sessions fs.FS, period usage.Period) (usage.Report, error) {
-	sessionFiles, err := findSessionFiles(sessions)
+	entries, err := ReadSessions(sessions, period)
 	if err != nil {
 		return usage.Report{}, err
 	}
-
-	var requests []usage.Request
-	var compactions []usage.Compaction
-	for _, file := range sessionFiles {
-		fileRequests, fileCompactions, err := readSessionFile(sessions, file, period)
-		if err != nil {
-			return usage.Report{}, err
-		}
-		requests = append(requests, fileRequests...)
-		compactions = append(compactions, fileCompactions...)
+	rows, err := usage.SessionsOf(entries.Sessions, entries.Requests)
+	if err != nil {
+		return usage.Report{}, err
 	}
-
 	return usage.Report{
-		Models:  usage.Totals(requests),
-		Period:  period,
-		Context: usage.ContextOf(requests, compactions),
+		Models:        usage.Totals(entries.Requests),
+		Period:        period,
+		Context:       usage.ContextOf(entries.Requests, entries.Compactions),
+		HarnessCalls:  usage.HarnessCallsOf(entries.Requests, categoryOf),
+		SessionGroups: usage.SessionGroupsOf(rows, entries.Requests),
+		Sessions:      rows,
 	}, nil
 }
 
-// readSessionFile returns what one session file recorded in period after its
-// session header: its requests (assistant messages and harness calls) and its
-// compactions.
-func readSessionFile(sessions fs.FS, file string, period usage.Period) (requests []usage.Request, compactions []usage.Compaction, err error) {
+// Entries holds session metadata and the requests and compactions recorded
+// during the report period.
+type Entries struct {
+	Sessions    []usage.Session
+	Requests    []usage.Request
+	Compactions []usage.Compaction
+}
+
+// ReadSessions reads the omp files under sessions. The period filters requests
+// and compactions by entry time, not sessions by start time. Byte-identical
+// files count once. Any other repeated session ID is an error.
+func ReadSessions(sessions fs.FS, period usage.Period) (Entries, error) {
+	files, err := findSessionFiles(sessions)
+	if err != nil {
+		return Entries{}, err
+	}
+
+	var entries Entries
+	sources := sessionSources{
+		byID:   make(map[string]sessionSource),
+		copies: make(map[string]string),
+	}
+	for _, file := range files {
+		if err := entries.readSessionFile(sessions, file, period, sources); err != nil {
+			return Entries{}, err
+		}
+	}
+	resolveParents(entries.Sessions, sources)
+	return entries, nil
+}
+
+func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usage.Period, sources sessionSources) (err error) {
 	openedFile, err := sessions.Open(file)
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
 	defer func() { err = errors.Join(err, openedFile.Close()) }()
 
 	reader := bufio.NewReader(openedFile)
-	var seenHeader bool
+	var session *usage.Session
+	var legacyParent bool
+	var next assistantPosition
 	for {
 		readLine, err := reader.ReadBytes('\n')
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
-			return nil, nil, fmt.Errorf("omp: read %s: %w", file, err)
+			return fmt.Errorf("omp: read %s: %w", file, err)
 		}
 
 		entry, at, ok := decodeEntry(readLine)
 		if !ok {
 			continue
 		}
-		if _, isHeader := entry.(sessionHeader); isHeader {
-			seenHeader = true
-			continue
-		}
-		// Nothing counts before the session header or outside the period.
-		if !seenHeader || !isWithinPeriod(at, period) {
-			continue
-		}
 
+		// Only requests and compactions are filtered by period. A session's
+		// identity can be recorded long before its first request in the period.
+		count := session != nil && isWithinPeriod(at, period)
 		switch e := entry.(type) {
-		case sessionHeader: // read above
+		case sessionHeader:
+			session = nil
+			if e.ID == "" {
+				continue
+			}
+			if previous, seen := sources.byID[e.ID]; seen {
+				// An exact copy must collide at its first valid header,
+				// before it can add any requests or compactions.
+				return sources.checkCopy(sessions, file, previous.file, e.ID)
+			}
+			sources.byID[e.ID] = sessionSource{file: file, parent: e.ParentSession}
+			entries.Sessions = append(entries.Sessions, e.session(at))
+			session = &entries.Sessions[len(entries.Sessions)-1]
+			legacyParent = e.legacyParent()
+			next = assistantPosition{firstInSession: true}
+		case sessionInit:
+			if session != nil {
+				e.applyTo(session, legacyParent)
+			}
+		case userPrompt:
+			next.firstAfterUserPrompt = true
 		case assistantReply:
-			requests = append(requests, e.request())
+			if count {
+				entries.Requests = append(entries.Requests, e.request(session.ID, next))
+			}
+			// Even an excluded reply consumes the first reply of a session or prompt.
+			next = assistantPosition{afterContextBreak: !count}
 		case harnessCall:
-			requests = append(requests, e.request())
+			if count {
+				entries.Requests = append(entries.Requests, e.request(session.ID))
+			}
 		case compactionEntry:
-			compactions = append(compactions, e.compaction())
+			// File order determines adjacency, even when the period excludes the entry.
+			next.afterContextBreak = true
+			if count {
+				entries.Compactions = append(entries.Compactions, e.compaction())
+			}
 		}
 	}
 
-	return requests, compactions, nil
+	return nil
+}
+
+func (sources sessionSources) checkCopy(sessions fs.FS, file, original, id string) error {
+	if file != original {
+		same, err := identicalFiles(sessions, original, file)
+		if err != nil {
+			return fmt.Errorf("omp: compare session files for %q: %w", id, err)
+		}
+		if same {
+			sources.copies[file] = original
+			return nil
+		}
+	}
+	return fmt.Errorf("omp: duplicate session ID %q", id)
+}
+
+// Reopen both files only on a collision. The header can follow other records,
+// and even an unfinished last line must match. ReadSlice bounds memory for
+// large tool results by returning fragments when the buffer fills.
+func identicalFiles(fsys fs.FS, first, second string) (same bool, err error) {
+	a, err := fsys.Open(first)
+	if err != nil {
+		return false, err
+	}
+	defer func() { err = errors.Join(err, a.Close()) }()
+	b, err := fsys.Open(second)
+	if err != nil {
+		return false, err
+	}
+	defer func() { err = errors.Join(err, b.Close()) }()
+
+	left, right := bufio.NewReader(a), bufio.NewReader(b)
+	for {
+		x, leftDone, err := readFragment(left)
+		if err != nil {
+			return false, err
+		}
+		y, rightDone, err := readFragment(right)
+		if err != nil {
+			return false, err
+		}
+		if leftDone != rightDone || !bytes.Equal(x, y) {
+			return false, nil
+		}
+		if leftDone {
+			return true, nil
+		}
+	}
+}
+
+func readFragment(r *bufio.Reader) (data []byte, done bool, err error) {
+	data, err = r.ReadSlice('\n')
+	switch {
+	case errors.Is(err, io.EOF):
+		return data, true, nil
+	case errors.Is(err, bufio.ErrBufferFull):
+		return data, false, nil
+	default:
+		return data, false, err
+	}
 }
 
 // isWithinPeriod reports whether timestamp falls in period: at or after From,

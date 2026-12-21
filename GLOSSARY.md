@@ -20,9 +20,15 @@ _Avoid_: client, collector, device
 One conversation in a **Harness**, from start to exit, identified by the harness's own session id.
 _Avoid_: run, conversation, thread
 
+**Main session**:
+A **Session** started independently of delegated work.
+
 **Subagent session**:
 A **Session** started by another **Session** to do delegated work, linked to its parent.
 _Avoid_: child, task
+
+**Agent definition**:
+The named configuration a **Harness** uses to perform delegated work in a **Subagent session**.
 
 **Project**:
 The working directory a **Session** ran in.
@@ -33,8 +39,20 @@ One model call inside a **Session**, with its tokens, cost and **Context composi
 _Avoid_: turn, message, call
 
 **Harness call**:
-A **Request** the **Harness** makes for itself rather than as a turn of the **Session**, labelled with its purpose and a category: feature (next-prompt prediction, recaps, titles, progress probes), tool (a tool's own model call, such as web search) or maintenance (**Compaction**).
+A **Request** the **Harness** makes for itself rather than as a turn of the **Session**, labelled with its purpose and a category: feature (next-prompt prediction, recaps, titles, progress probes), tool (a tool's own model call, such as web search), maintenance (**Compaction**) or unknown (a missing or unrecognised purpose).
 _Avoid_: helper call, background call, side call, oneshot, model usage
+
+**Own cost**:
+The cost of a **Session**'s **Requests**, including **Harness calls** but excluding work done in **Subagent sessions** on its behalf.
+
+**Cost including subagents**:
+The **Own cost** of a **Session** plus the **Own cost** of every **Subagent session** descended from it.
+
+**Start-up prompt tokens**:
+The prompt tokens of a **Session**'s first **Request** that is not a **Harness call**.
+
+**Peak prompt tokens**:
+The largest prompt token count among a **Session**'s **Requests** in the report period, excluding **Harness calls**.
 
 **Tool call**:
 One use of a tool by the model inside a **Session**, with whether it failed and how much output it returned.
@@ -62,6 +80,9 @@ _Avoid_: system prompt, non-message context, codified context
 **Messages**:
 The part of a prompt holding the **Session** so far: user prompts, model replies, **Tool calls** and their results.
 _Avoid_: conversation, history
+
+**Messages growth per request**:
+The mean signed change in **Messages** tokens between consecutive **Requests** in a **Session**, ignoring **Harness calls**. Both requests must have a **Context composition** and fall in the report period, with no **Compaction** between them.
 
 **Unknown prompt tokens**:
 The prompt tokens of **Requests** that are not **Harness calls** and have no **Context composition**, such as aborted requests or those from a **Harness** that records none.
