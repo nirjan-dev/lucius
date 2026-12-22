@@ -1,11 +1,15 @@
 package usage
 
+// Effort is the reasoning level the harness recorded, not a token count.
+type Effort string
+
 // Request is one model call inside a Session, with its tokens and cost.
 type Request struct {
 	SessionID  string
 	EntryID    string // the harness's ID for this entry, not its parent
 	Model      string
 	EndReason  RequestEndReason // empty for harness calls
+	Effort     Effort           // empty when unrecorded or not applicable
 	Input      int64
 	Output     int64
 	CacheRead  int64

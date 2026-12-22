@@ -67,6 +67,7 @@ type reportOutput struct {
 	HarnessCalls      []harnessCallOutput      `json:"harness_calls"`
 	Tools             []toolOutput             `json:"tools"`
 	RequestEndReasons []requestEndReasonOutput `json:"request_end_reasons"`
+	Reasoning         []reasoningOutput        `json:"reasoning"`
 	SessionGroups     sessionGroupsOutput      `json:"session_groups"`
 	Sessions          []sessionOutput          `json:"sessions"`
 }
@@ -86,6 +87,14 @@ type requestEndReasonOutput struct {
 	Reason   string `json:"reason"`
 	Requests int    `json:"requests"`
 	Share    int64  `json:"share_bps"`
+}
+
+type reasoningOutput struct {
+	Model          string      `json:"model"`
+	Effort         *string     `json:"effort"`
+	Requests       int         `json:"requests"`
+	Cost           json.Number `json:"cost_usd"`
+	CostPerRequest json.Number `json:"cost_per_request_usd"`
 }
 
 type sessionGroupsOutput struct {
@@ -203,6 +212,7 @@ func newReportOutput(r usage.Report) reportOutput {
 		HarnessCalls:      make([]harnessCallOutput, len(r.HarnessCalls)),
 		Tools:             make([]toolOutput, len(r.Tools)),
 		RequestEndReasons: make([]requestEndReasonOutput, len(r.RequestEndReasons)),
+		Reasoning:         make([]reasoningOutput, len(r.Reasoning)),
 		SessionGroups: sessionGroupsOutput{
 			ByKind:    newSessionGroupOutputs(r.SessionGroups.ByKind),
 			ByAgent:   newSessionGroupOutputs(r.SessionGroups.ByAgent),
@@ -243,6 +253,16 @@ func newReportOutput(r usage.Report) reportOutput {
 			Reason:   string(row.Reason),
 			Requests: row.Requests,
 			Share:    int64(row.Share),
+		}
+	}
+	for i, row := range r.Reasoning {
+		out.Reasoning[i] = reasoningOutput{
+			Model: row.Model, Requests: row.Requests,
+			Cost:           json.Number(dollars(row.Cost)),
+			CostPerRequest: json.Number(dollars(row.CostPerRequest)),
+		}
+		if row.Effort != "" {
+			out.Reasoning[i].Effort = new(string(row.Effort))
 		}
 	}
 	for i := range r.Sessions {

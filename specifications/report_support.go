@@ -136,6 +136,22 @@ var blogRequestEndReasonsOnly = []usage.RequestEndReasonTotals{
 	{Model: "acme/large-1", Reason: "requested_tools", Requests: 1, Share: 10000},
 }
 
+// Shop keeps medium effort across a model change. Its interrupted request
+// still counts. Explore has no recorded effort; the titles and recap are
+// harness calls, not assistant requests with an unknown effort.
+var everyReasoningEffort = []usage.ReasoningTotals{
+	{Model: "acme/large-1", Effort: "medium", Requests: 4, Cost: 49_650_000, CostPerRequest: 12_412_500},
+	{Model: "acme/large-1", Effort: "high", Requests: 1, Cost: 50_000_000, CostPerRequest: 50_000_000},
+	{Model: "acme/medium-1", Effort: "medium", Requests: 1, Cost: 26_000_000, CostPerRequest: 26_000_000},
+	{Model: "acme/medium-1", Effort: "unknown", Requests: 2, Cost: 25_700_000, CostPerRequest: 12_850_000},
+	{Model: "acme/small-1", Requests: 3, Cost: 4_800_000, CostPerRequest: 1_600_000},
+}
+
+var blogReasoningOnly = []usage.ReasoningTotals{
+	{Model: "acme/large-1", Effort: "high", Requests: 1, Cost: 50_000_000, CostPerRequest: 50_000_000},
+	{Model: "acme/small-1", Requests: 1, Cost: 600_000, CostPerRequest: 600_000},
+}
+
 // Explore's work belongs to shop, but not to the main sessions' spend.
 var everySessionGroup = usage.SessionGroups{
 	ByKind: []usage.SessionGroupTotals{

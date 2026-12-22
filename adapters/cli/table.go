@@ -44,6 +44,9 @@ func writeTable(w io.Writer, r usage.Report) error {
 		"HOW ASSISTANT REQUESTS ENDED",
 		requestEndReasonsTable(r.RequestEndReasons),
 		"",
+		"REASONING BY MODEL AND EFFORT",
+		reasoningTable(r.Reasoning),
+		"",
 		"SESSIONS BY KIND",
 		sessionGroupsTable("Kind", r.SessionGroups.ByKind, noSessions),
 		"",
@@ -219,6 +222,26 @@ func endReasonLabel(reason usage.RequestEndReason) string {
 	default:
 		return "Reason unavailable"
 	}
+}
+
+func reasoningTable(rows []usage.ReasoningTotals) string {
+	if len(rows) == 0 {
+		return "No requests in this period."
+	}
+	t := newReportTable(2, table.Row{"Model", "Effort", "Requests", "Cost", "Cost/request"})
+	for _, row := range rows {
+		effort := string(row.Effort)
+		switch effort {
+		case "":
+			effort = "Harness calls"
+		case "unknown":
+			effort = "Unknown"
+		}
+		t.AppendRow(table.Row{
+			row.Model, effort, groupDigits(int64(row.Requests)), "$" + dollars(row.Cost), "$" + dollars(row.CostPerRequest),
+		})
+	}
+	return t.Render()
 }
 
 const noSessions = "No sessions in this period."

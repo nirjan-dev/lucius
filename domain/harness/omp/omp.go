@@ -31,6 +31,7 @@ func Report(sessions fs.FS, period usage.Period) (usage.Report, error) {
 		HarnessCalls:      usage.HarnessCallsOf(entries.Requests, categoryOf),
 		Tools:             usage.ToolsOf(entries.ToolCalls),
 		RequestEndReasons: usage.RequestEndReasonsOf(entries.Requests),
+		Reasoning:         usage.ReasoningOf(entries.Requests),
 		SessionGroups:     usage.SessionGroupsOf(rows, entries.Requests),
 		Sessions:          rows,
 	}, nil
@@ -80,6 +81,7 @@ func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usag
 	var session *usage.Session
 	var legacyParent bool
 	var next assistantPosition
+	var effort usage.Effort
 	records := make(toolRecords)
 	for {
 		readLine, err := reader.ReadBytes('\n')
@@ -116,6 +118,9 @@ func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usag
 			session = &entries.Sessions[len(entries.Sessions)-1]
 			legacyParent = e.legacyParent()
 			next = assistantPosition{firstInSession: true}
+			effort = ""
+		case thinkingLevelChange:
+			effort = e.effort()
 		case sessionInit:
 			if session != nil {
 				e.applyTo(session, legacyParent)
@@ -124,7 +129,7 @@ func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usag
 			next.firstAfterUserPrompt = true
 		case assistantReply:
 			if count {
-				entries.Requests = append(entries.Requests, e.request(session.ID, next))
+				entries.Requests = append(entries.Requests, e.request(session.ID, next, effort))
 			}
 			if session != nil {
 				entries.ToolCalls = e.appendToolCalls(entries.ToolCalls, session.ID, at, records, count)

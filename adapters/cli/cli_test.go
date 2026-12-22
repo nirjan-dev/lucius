@@ -22,7 +22,7 @@ const emptySessionGroupsJSON = `"session_groups":{"by_kind":[],"by_agent":[],"by
 
 // emptyModelsCLIOutput is what report prints when the built report has no
 // models and covers all time.
-const emptyModelsCLIOutput = `{"models":[],"period":{"from":null,"to":null},` + emptyContextJSON + `,"harness_calls":[],"tools":[],"request_end_reasons":[],` + emptySessionGroupsJSON + `,"sessions":[]}` + "\n"
+const emptyModelsCLIOutput = `{"models":[],"period":{"from":null,"to":null},` + emptyContextJSON + `,"harness_calls":[],"tools":[],"request_end_reasons":[],"reasoning":[],` + emptySessionGroupsJSON + `,"sessions":[]}` + "\n"
 
 func TestReport(t *testing.T) {
 	dir := t.TempDir()
@@ -157,7 +157,7 @@ func TestReportPrintsTheBuiltReport(t *testing.T) {
 	assert.NoError(t, err)
 
 	assert.Equal(t,
-		`{"models":[{"model":"acme/large-1","requests":1,"input_tokens":1000,"output_tokens":0,"cache_read_tokens":0,"cache_write_tokens":0,"total_tokens":1000,"cost_usd":0.09965,"cache_hit_rate_bps":5679}],"period":{"from":null,"to":null},`+emptyContextJSON+`,"harness_calls":[],"tools":[],"request_end_reasons":[],`+emptySessionGroupsJSON+`,"sessions":[]}`+"\n",
+		`{"models":[{"model":"acme/large-1","requests":1,"input_tokens":1000,"output_tokens":0,"cache_read_tokens":0,"cache_write_tokens":0,"total_tokens":1000,"cost_usd":0.09965,"cache_hit_rate_bps":5679}],"period":{"from":null,"to":null},`+emptyContextJSON+`,"harness_calls":[],"tools":[],"request_end_reasons":[],"reasoning":[],`+emptySessionGroupsJSON+`,"sessions":[]}`+"\n",
 		out.String())
 }
 
@@ -217,6 +217,23 @@ func TestReportPrintsRequestEndReasons(t *testing.T) {
 	const want = `"request_end_reasons":[` +
 		`{"model":"acme/large-1","reason":"requested_tools","requests":2,"share_bps":6667},` +
 		`{"model":"acme/large-1","reason":"interrupted","requests":1,"share_bps":3333}]`
+	assert.Contains(t, out.String(), want)
+}
+
+func TestReportPrintsReasoning(t *testing.T) {
+	stub := &StubReportBuilder{Report: usage.Report{Reasoning: []usage.ReasoningTotals{
+		{Model: "acme/large-1", Effort: "high", Requests: 3, Cost: 5_000_000, CostPerRequest: 1_666_667},
+		{Model: "acme/large-1", Effort: "unknown", Requests: 1},
+		{Model: "acme/large-1", Requests: 2, Cost: 600_000, CostPerRequest: 300_000},
+	}}}
+	var out bytes.Buffer
+	app := cli.App{Out: &out, BuildReport: stub.BuildReport}
+
+	assert.NoError(t, app.Run([]string{"report", "--local", t.TempDir()}))
+	const want = `"reasoning":[` +
+		`{"model":"acme/large-1","effort":"high","requests":3,"cost_usd":0.005,"cost_per_request_usd":0.001666667},` +
+		`{"model":"acme/large-1","effort":"unknown","requests":1,"cost_usd":0,"cost_per_request_usd":0},` +
+		`{"model":"acme/large-1","effort":null,"requests":2,"cost_usd":0.0006,"cost_per_request_usd":0.0003}]`
 	assert.Contains(t, out.String(), want)
 }
 
@@ -408,6 +425,11 @@ func TestReportPrintsATable(t *testing.T) {
 					{Model: "acme/large-1", Reason: usage.FailedReason, Requests: 10, Share: 50},
 					{Model: "acme/large-1", Reason: usage.UnknownReason, Requests: 6, Share: 30},
 				},
+				Reasoning: []usage.ReasoningTotals{
+					{Model: "acme/large-1", Effort: "high", Requests: 1234, Cost: 1_234_000_000, CostPerRequest: 1_000_000},
+					{Model: "acme/large-1", Effort: "unknown", Requests: 1},
+					{Model: "acme/small-1", Requests: 2, Cost: 600_000, CostPerRequest: 300_000},
+				},
 				SessionGroups: usage.SessionGroups{
 					ByKind: []usage.SessionGroupTotals{
 						{
@@ -504,6 +526,13 @@ HOW ASSISTANT REQUESTS ENDED
  acme/large-1 │ Request failed      │       10 │  0.5%
  acme/large-1 │ Reason unavailable  │        6 │  0.3%
 
+REASONING BY MODEL AND EFFORT
+ Model        │ Effort        │ Requests │    Cost │ Cost/request
+──────────────┼───────────────┼──────────┼─────────┼──────────────
+ acme/large-1 │ high          │    1,234 │  $1.234 │       $0.001
+ acme/large-1 │ Unknown       │        1 │      $0 │           $0
+ acme/small-1 │ Harness calls │        2 │ $0.0006 │      $0.0003
+
 SESSIONS BY KIND
           │          │          │         │        │ Start-up │ Mean tokens
  Kind     │ Sessions │ Requests │    Cost │ Starts │   tokens │   per start
@@ -573,6 +602,9 @@ No tool calls in this period.
 
 HOW ASSISTANT REQUESTS ENDED
 No assistant requests in this period.
+
+REASONING BY MODEL AND EFFORT
+No requests in this period.
 
 SESSIONS BY KIND
 No sessions in this period.

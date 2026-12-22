@@ -58,6 +58,16 @@ type RequestEndReasonTotals struct {
 	Share    BasisPoints // of this model's assistant requests in the period
 }
 
+// ReasoningTotals groups a model's requests by recorded reasoning effort.
+// Unknown means the level was not recorded; empty identifies harness calls.
+type ReasoningTotals struct {
+	Model          string
+	Effort         Effort
+	Requests       int
+	Cost           NanoUSD
+	CostPerRequest NanoUSD
+}
+
 // Report is what a user learns from Lucius, whichever way it is delivered.
 type Report struct {
 	Models            []ModelTotals
@@ -66,6 +76,7 @@ type Report struct {
 	HarnessCalls      []HarnessCallTotals
 	Tools             []ToolTotals
 	RequestEndReasons []RequestEndReasonTotals
+	Reasoning         []ReasoningTotals
 	SessionGroups     SessionGroups
 	Sessions          []SessionTotals
 }
