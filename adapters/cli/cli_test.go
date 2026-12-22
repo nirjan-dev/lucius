@@ -192,14 +192,17 @@ func TestReportPrintsHarnessCalls(t *testing.T) {
 
 func TestReportPrintsTools(t *testing.T) {
 	stub := &StubReportBuilder{Report: usage.Report{Tools: []usage.ToolTotals{
-		{Tool: "read", Calls: 3},
-		{Tool: "", Calls: 1},
+		{Tool: "read", Calls: 3, Results: 2, KnownOutcomes: 2, Errors: 1, ErrorRate: new(usage.BasisPoints(5000)), MarkedUnhelpful: 1},
+		{Tool: "", Calls: 1, Results: 1},
 	}}}
 	var out bytes.Buffer
 	app := cli.App{Out: &out, BuildReport: stub.BuildReport}
 
 	assert.NoError(t, app.Run([]string{"report", "--local", t.TempDir()}))
-	assert.Contains(t, out.String(), `"tools":[{"tool":"read","calls":3},{"tool":"","calls":1}]`)
+	const want = `"tools":[` +
+		`{"tool":"read","calls":3,"results":2,"known_outcomes":2,"errors":1,"error_rate_bps":5000,"marked_unhelpful":1},` +
+		`{"tool":"","calls":1,"results":1,"known_outcomes":0,"errors":0,"error_rate_bps":null,"marked_unhelpful":0}]`
+	assert.Contains(t, out.String(), want)
 }
 
 func TestReportPrintsRequestEndReasons(t *testing.T) {
@@ -394,8 +397,8 @@ func TestReportPrintsATable(t *testing.T) {
 					},
 				},
 				Tools: []usage.ToolTotals{
-					{Tool: "read", Calls: 1234},
-					{Tool: "", Calls: 1},
+					{Tool: "read", Calls: 1234, Results: 1200, KnownOutcomes: 1200, Errors: 400, ErrorRate: new(usage.BasisPoints(3333)), MarkedUnhelpful: 12},
+					{Tool: "", Calls: 1, Results: 1},
 				},
 				RequestEndReasons: []usage.RequestEndReasonTotals{
 					{Model: "acme/large-1", Reason: usage.FinishedReason, Requests: 1234, Share: 6170},
@@ -486,10 +489,10 @@ HARNESS CALLS
           │ Total      │        1 │        50,000 │      $0.0048
 
 TOOLS
- Tool    │ Calls
-─────────┼───────
- read    │ 1,234
- Unknown │     1
+ Tool    │ Calls │ Results │ Known outcomes │ Errors │ Error rate │ Marked unhelpful
+─────────┼───────┼─────────┼────────────────┼────────┼────────────┼──────────────────
+ read    │ 1,234 │   1,200 │          1,200 │    400 │      33.3% │               12
+ Unknown │     1 │       1 │              0 │      0 │          - │                0
 
 HOW ASSISTANT REQUESTS ENDED
  Model        │ How it ended        │ Requests │ Share

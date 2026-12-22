@@ -70,8 +70,13 @@ type reportJSON struct {
 }
 
 type toolJSON struct {
-	Tool  string `json:"tool"`
-	Calls int    `json:"calls"`
+	Tool            string `json:"tool"`
+	Calls           int    `json:"calls"`
+	Results         int    `json:"results"`
+	KnownOutcomes   int    `json:"known_outcomes"`
+	Errors          int    `json:"errors"`
+	ErrorRate       *int64 `json:"error_rate_bps"`
+	MarkedUnhelpful int    `json:"marked_unhelpful"`
 }
 
 type requestEndReasonJSON struct {
@@ -318,7 +323,15 @@ func (d Driver) report(flags ...string) (usage.Report, error) {
 	}
 	report.Tools = make([]usage.ToolTotals, len(out.Tools))
 	for i, row := range out.Tools {
-		report.Tools[i] = usage.ToolTotals{Tool: row.Tool, Calls: row.Calls}
+		report.Tools[i] = usage.ToolTotals{
+			Tool:            row.Tool,
+			Calls:           row.Calls,
+			Results:         row.Results,
+			KnownOutcomes:   row.KnownOutcomes,
+			Errors:          row.Errors,
+			ErrorRate:       (*usage.BasisPoints)(row.ErrorRate),
+			MarkedUnhelpful: row.MarkedUnhelpful,
+		}
 	}
 	report.RequestEndReasons = make([]usage.RequestEndReasonTotals, len(out.RequestEndReasons))
 	for i, row := range out.RequestEndReasons {

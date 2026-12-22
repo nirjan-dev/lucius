@@ -179,9 +179,16 @@ func toolsTable(rows []usage.ToolTotals) string {
 	if len(rows) == 0 {
 		return "No tool calls in this period."
 	}
-	t := newReportTable(1, table.Row{"Tool", "Calls"})
+	t := newReportTable(1, table.Row{"Tool", "Calls", "Results", "Known outcomes", "Errors", "Error rate", "Marked unhelpful"})
 	for _, row := range rows {
-		t.AppendRow(table.Row{cmp.Or(row.Tool, "Unknown"), groupDigits(int64(row.Calls))})
+		rate := "-"
+		if row.ErrorRate != nil {
+			rate = percent(*row.ErrorRate)
+		}
+		t.AppendRow(table.Row{
+			cmp.Or(row.Tool, "Unknown"), groupDigits(int64(row.Calls)), groupDigits(int64(row.Results)),
+			groupDigits(int64(row.KnownOutcomes)), groupDigits(int64(row.Errors)), rate, groupDigits(int64(row.MarkedUnhelpful)),
+		})
 	}
 	return t.Render()
 }

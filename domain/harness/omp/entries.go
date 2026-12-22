@@ -50,6 +50,35 @@ type assistantReply struct {
 	}
 }
 
+// toolResultEntry deliberately has no field for output or error text.
+type toolResultEntry struct {
+	Message struct {
+		ToolCallID string
+		ToolName   string
+		IsError    resultFlag
+		Useless    resultFlag
+	}
+}
+
+// Missing or malformed flags must not turn a result into a success
+// or discard its other fields.
+type resultFlag struct {
+	known bool
+	value bool
+}
+
+func (f *resultFlag) UnmarshalJSON(data []byte) error {
+	switch string(data) {
+	case "true":
+		*f = resultFlag{known: true, value: true}
+	case "false":
+		*f = resultFlag{known: true}
+	default:
+		*f = resultFlag{}
+	}
+	return nil
+}
+
 // Preserve block positions, not message text or arguments. A reply with
 // non-array content still contributes its request and usage.
 type assistantContent []assistantBlock
@@ -123,6 +152,7 @@ func (sessionHeader) sessionEntry()   {}
 func (sessionInit) sessionEntry()     {}
 func (userPrompt) sessionEntry()      {}
 func (assistantReply) sessionEntry()  {}
+func (toolResultEntry) sessionEntry() {}
 func (harnessCall) sessionEntry()     {}
 func (compactionEntry) sessionEntry() {}
 
@@ -151,6 +181,8 @@ func decodeEntry(line []byte) (entry sessionEntry, at time.Time, ok bool) {
 		return userPrompt{}, e.Timestamp, true
 	case e.Type == "message" && e.Message.Role == "assistant":
 		entry, ok = decodeAs[assistantReply](line)
+	case e.Type == "message" && e.Message.Role == "toolResult":
+		entry, ok = decodeAs[toolResultEntry](line)
 	case e.Type == "model_usage":
 		entry, ok = decodeAs[harnessCall](line)
 	case e.Type == "compaction":
@@ -214,10 +246,21 @@ func (r assistantReply) request(sessionID string, position assistantPosition) us
 	return request
 }
 
-// appendToolCalls keeps each declaration, even if its ID is missing or reused.
-func (r *assistantReply) appendToolCalls(calls []usage.ToolCall, sessionID string, at time.Time) []usage.ToolCall {
+// Excluded declarations still participate in matching: their results
+// must not be attributed to a retry inside the period.
+func (r *assistantReply) appendToolCalls(calls []usage.ToolCall, sessionID string, at time.Time, records toolRecords, count bool) []usage.ToolCall {
 	for i, block := range r.Message.Content {
 		if !block.isToolCall {
+			continue
+		}
+		if block.id != "" {
+			index := -1
+			if count {
+				index = len(calls)
+			}
+			records[block.id] = append(records[block.id], toolRecord{name: block.name, index: index})
+		}
+		if !count {
 			continue
 		}
 		calls = append(calls, usage.ToolCall{
@@ -226,6 +269,14 @@ func (r *assistantReply) appendToolCalls(calls []usage.ToolCall, sessionID strin
 		})
 	}
 	return calls
+}
+
+func (e toolResultEntry) result() *usage.ToolResult {
+	result := &usage.ToolResult{MarkedUnhelpful: e.Message.Useless.value}
+	if e.Message.IsError.known {
+		result.IsError = new(e.Message.IsError.value)
+	}
+	return result
 }
 
 // request is the harness call in domain terms, with its purpose.

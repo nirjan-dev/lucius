@@ -72,8 +72,13 @@ type reportOutput struct {
 }
 
 type toolOutput struct {
-	Tool  string `json:"tool"`
-	Calls int    `json:"calls"`
+	Tool            string `json:"tool"`
+	Calls           int    `json:"calls"`
+	Results         int    `json:"results"`
+	KnownOutcomes   int    `json:"known_outcomes"`
+	Errors          int    `json:"errors"`
+	ErrorRate       *int64 `json:"error_rate_bps"`
+	MarkedUnhelpful int    `json:"marked_unhelpful"`
 }
 
 type requestEndReasonOutput struct {
@@ -222,7 +227,15 @@ func newReportOutput(r usage.Report) reportOutput {
 		out.HarnessCalls[i] = newHarnessCallOutput(c)
 	}
 	for i, row := range r.Tools {
-		out.Tools[i] = toolOutput{Tool: row.Tool, Calls: row.Calls}
+		out.Tools[i] = toolOutput{
+			Tool:            row.Tool,
+			Calls:           row.Calls,
+			Results:         row.Results,
+			KnownOutcomes:   row.KnownOutcomes,
+			Errors:          row.Errors,
+			ErrorRate:       (*int64)(row.ErrorRate),
+			MarkedUnhelpful: row.MarkedUnhelpful,
+		}
 	}
 	for i, row := range r.RequestEndReasons {
 		out.RequestEndReasons[i] = requestEndReasonOutput{

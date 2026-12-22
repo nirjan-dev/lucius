@@ -61,6 +61,12 @@ The largest prompt token count among a **Session**'s **Requests** in the report 
 One tool invocation requested by the model inside a **Session**. A **Request** can make several tool calls, and each counts even if no result comes back.
 _Avoid_: tool use, function call, action
 
+**Tool result**:
+The response a **Harness** records for a **Tool call**. A result can report success, report an error or leave the outcome unknown.
+
+**Unhelpful result**:
+A **Tool result** the **Harness** explicitly marked as unhelpful, independently of whether the tool reported an error.
+
 **Skill load**:
 A **Tool call** that reads a skill's instructions into a **Session**'s context.
 _Avoid_: skill use, skill call

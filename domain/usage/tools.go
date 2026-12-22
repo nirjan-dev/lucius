@@ -14,20 +14,50 @@ type ToolCall struct {
 	BlockIndex     int // zero-based position in the reply, including non-tool blocks
 	ID             string
 	Name           string
-	CalledAt       time.Time // when the declaring request finished
+	CalledAt       time.Time   // when the declaring request finished
+	Result         *ToolResult // nil when no result can be matched
+}
+
+// ToolResult records what the harness reported, not what the output suggests.
+type ToolResult struct {
+	IsError         *bool // nil if the harness did not say
+	MarkedUnhelpful bool
 }
 
 // ToolsOf groups declarations by exact tool name, most calls first.
 // Ties sort by name, including the empty name for an unknown tool.
 func ToolsOf(calls []ToolCall) []ToolTotals {
-	counts := make(map[string]int)
+	byName := make(map[string]int)
+	rows := []ToolTotals{}
 	for i := range calls {
-		counts[calls[i].Name]++
+		call := &calls[i]
+		index, found := byName[call.Name]
+		if !found {
+			index = len(rows)
+			byName[call.Name] = index
+			rows = append(rows, ToolTotals{Tool: call.Name})
+		}
+		row := &rows[index]
+		row.Calls++
+		if result := call.Result; result != nil {
+			row.Results++
+			if result.MarkedUnhelpful {
+				row.MarkedUnhelpful++
+			}
+			if result.IsError != nil {
+				row.KnownOutcomes++
+				if *result.IsError {
+					row.Errors++
+				}
+			}
+		}
 	}
 
-	rows := make([]ToolTotals, 0, len(counts))
-	for name, count := range counts {
-		rows = append(rows, ToolTotals{Tool: name, Calls: count})
+	for i := range rows {
+		row := &rows[i]
+		if row.KnownOutcomes > 0 {
+			row.ErrorRate = new(basisPoints(int64(row.Errors), int64(row.KnownOutcomes)))
+		}
 	}
 	slices.SortFunc(rows, func(a, b ToolTotals) int {
 		return cmp.Or(cmp.Compare(b.Calls, a.Calls), cmp.Compare(a.Tool, b.Tool))

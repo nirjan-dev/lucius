@@ -105,19 +105,20 @@ var blogHarnessCallsOnly = []usage.HarnessCallTotals{
 	},
 }
 
-// Both Explore and blog searched. Blog also made three reads, including
-// one that never returned a result.
+// One read failed, one succeeded and one never returned a result.
+// Only blog's search was marked unhelpful. The skill returned a result
+// without saying whether it failed.
 var everyTool = []usage.ToolTotals{
-	{Tool: "read", Calls: 3},
-	{Tool: "grep", Calls: 2},
-	{Tool: "mcp__price_catalog_lookup", Calls: 1},
-	{Tool: "skill", Calls: 1},
-	{Tool: "task", Calls: 1},
+	{Tool: "read", Calls: 3, Results: 2, KnownOutcomes: 2, Errors: 1, ErrorRate: new(usage.BasisPoints(5000))},
+	{Tool: "grep", Calls: 2, Results: 2, KnownOutcomes: 2, ErrorRate: new(usage.BasisPoints(0)), MarkedUnhelpful: 1},
+	{Tool: "mcp__price_catalog_lookup", Calls: 1, Results: 1, KnownOutcomes: 1, ErrorRate: new(usage.BasisPoints(0))},
+	{Tool: "skill", Calls: 1, Results: 1},
+	{Tool: "task", Calls: 1, Results: 1, KnownOutcomes: 1, ErrorRate: new(usage.BasisPoints(0))},
 }
 
 var blogToolsOnly = []usage.ToolTotals{
-	{Tool: "read", Calls: 3},
-	{Tool: "grep", Calls: 1},
+	{Tool: "read", Calls: 3, Results: 2, KnownOutcomes: 2, Errors: 1, ErrorRate: new(usage.BasisPoints(5000))},
+	{Tool: "grep", Calls: 1, Results: 1, KnownOutcomes: 1, ErrorRate: new(usage.BasisPoints(0)), MarkedUnhelpful: 1},
 }
 
 // Eight assistant requests, including the abort and both Explore replies.

@@ -29,8 +29,13 @@ type ModelTotals struct {
 
 // ToolTotals counts calls to one tool across all sessions in the period.
 type ToolTotals struct {
-	Tool  string
-	Calls int
+	Tool            string
+	Calls           int
+	Results         int
+	KnownOutcomes   int // results with an explicit success or failure
+	Errors          int
+	ErrorRate       *BasisPoints // errors per known outcome; nil if none are known
+	MarkedUnhelpful int
 }
 
 // RequestEndReason describes why a request ended, not whether its task succeeded.

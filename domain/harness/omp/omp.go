@@ -80,6 +80,7 @@ func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usag
 	var session *usage.Session
 	var legacyParent bool
 	var next assistantPosition
+	records := make(toolRecords)
 	for {
 		readLine, err := reader.ReadBytes('\n')
 		if errors.Is(err, io.EOF) {
@@ -99,6 +100,8 @@ func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usag
 		count := session != nil && isWithinPeriod(at, period)
 		switch e := entry.(type) {
 		case sessionHeader:
+			records.match(entries.ToolCalls)
+			clear(records)
 			session = nil
 			if e.ID == "" {
 				continue
@@ -122,10 +125,16 @@ func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usag
 		case assistantReply:
 			if count {
 				entries.Requests = append(entries.Requests, e.request(session.ID, next))
-				entries.ToolCalls = e.appendToolCalls(entries.ToolCalls, session.ID, at)
+			}
+			if session != nil {
+				entries.ToolCalls = e.appendToolCalls(entries.ToolCalls, session.ID, at, records, count)
 			}
 			// Even an excluded reply consumes the first reply of a session or prompt.
 			next = assistantPosition{afterContextBreak: !count}
+		case toolResultEntry:
+			if id := e.Message.ToolCallID; session != nil && id != "" {
+				records[id] = append(records[id], toolRecord{name: e.Message.ToolName, result: e.result()})
+			}
 		case harnessCall:
 			if count {
 				entries.Requests = append(entries.Requests, e.request(session.ID))
@@ -139,6 +148,7 @@ func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usag
 		}
 	}
 
+	records.match(entries.ToolCalls)
 	return nil
 }
 

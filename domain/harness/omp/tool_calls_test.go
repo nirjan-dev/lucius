@@ -22,8 +22,8 @@ func TestReportTools(t *testing.T) {
 		period usage.Period
 		want   []usage.ToolTotals
 	}{
-		{"one call per session, not per file", usage.Period{}, []usage.ToolTotals{{Tool: "read", Calls: 2}}},
-		{"declarations at the start, executions and results later", usage.Period{From: nov2At("10:00:30.000"), To: nov2At("10:00:31.000")}, []usage.ToolTotals{{Tool: "read", Calls: 2}}},
+		{"one call per session, not per file", usage.Period{}, []usage.ToolTotals{{Tool: "read", Calls: 2, Results: 2, KnownOutcomes: 2, ErrorRate: new(usage.BasisPoints(0))}}},
+		{"declarations at the start, executions and results later", usage.Period{From: nov2At("10:00:30.000"), To: nov2At("10:00:31.000")}, []usage.ToolTotals{{Tool: "read", Calls: 2, Results: 2, KnownOutcomes: 2, ErrorRate: new(usage.BasisPoints(0))}}},
 		{"declarations at the end", usage.Period{To: nov2At("10:00:30.000")}, []usage.ToolTotals{}},
 		{"only starts and results in the period", usage.Period{From: nov2At("10:00:30.001")}, []usage.ToolTotals{}},
 	}

@@ -13,11 +13,21 @@ import (
 // Generators for property tests: omp lines built from known values, so a
 // property can compare what omp.Report reads with what went in.
 
-// genRequest is one generated request: the omp line that records it and the
-// usage.Request Lucius should read back from that line.
+// A request and its optional tool result belong to the same session.
 type genRequest struct {
-	line string
-	want usage.Request
+	line       string
+	want       usage.Request
+	callID     string
+	resultLine string
+	wantResult *usage.ToolResult
+}
+
+func (r *genRequest) appendLines(dst []string) []string {
+	dst = append(dst, r.line)
+	if r.resultLine != "" {
+		dst = append(dst, r.resultLine)
+	}
+	return dst
 }
 
 var (
@@ -39,25 +49,33 @@ func drawRequest(t *rapid.T, i int) genRequest {
 	usageJSON := fmt.Sprintf(`{"input":%d,"output":%d,"cacheRead":%d,"cacheWrite":%d,"cost":{"total":%d.%09d}}`,
 		in, out, cacheRead, cacheWrite, cost/1_000_000_000, cost%1_000_000_000)
 
-	var line string
+	var r genRequest
 	if rapid.Bool().Draw(t, "harness call") {
 		purpose := rapid.SampledFrom(genPurposes).Draw(t, "purpose")
-		line = fmt.Sprintf(`{"type":"model_usage","id":"g%d","timestamp":"2026-11-02T10:00:30.000Z","purpose":%q,"provider":"acme","model":%q,"usage":%s,"completion":{"reply":"A generated reply."}}`,
+		r.line = fmt.Sprintf(`{"type":"model_usage","id":"g%d","timestamp":"2026-11-02T10:00:30.000Z","purpose":%q,"provider":"acme","model":%q,"usage":%s,"completion":{"reply":"A generated reply."}}`,
 			i, purpose, model, usageJSON)
 	} else {
 		content := `{"type":"text","text":"A generated reply."}`
 		if rapid.Bool().Draw(t, "tool call") {
 			name := rapid.SampledFrom([]string{"read", "grep", "task"}).Draw(t, "tool")
-			content = fmt.Sprintf(`{"type":"toolCall","id":"call_%d","name":%q}`, i, name)
+			r.callID = fmt.Sprintf("call_%d", i)
+			content = fmt.Sprintf(`{"type":"toolCall","id":%q,"name":%q}`, r.callID, name)
+			if rapid.Bool().Draw(t, "has result") {
+				failed := rapid.Bool().Draw(t, "failed")
+				markedUnhelpful := rapid.Bool().Draw(t, "marked unhelpful")
+				r.resultLine = fmt.Sprintf(`{"type":"message","id":"r%d","timestamp":"2026-11-02T10:00:40Z","message":{"role":"toolResult","toolCallId":%q,"toolName":%q,"isError":%t,"useless":%t}}`, i, r.callID, name, failed, markedUnhelpful)
+				r.wantResult = &usage.ToolResult{IsError: &failed, MarkedUnhelpful: markedUnhelpful}
+			}
 		}
-		line = fmt.Sprintf(`{"type":"message","id":"g%d","timestamp":"2026-11-02T10:00:30.000Z","message":{"role":"assistant","content":[%s],"provider":"acme","model":%q,"usage":%s}}`,
+		r.line = fmt.Sprintf(`{"type":"message","id":"g%d","timestamp":"2026-11-02T10:00:30.000Z","message":{"role":"assistant","content":[%s],"provider":"acme","model":%q,"usage":%s}}`,
 			i, content, model, usageJSON)
 	}
 
-	return genRequest{line: line, want: usage.Request{
+	r.want = usage.Request{
 		Model: "acme/" + model, Input: in, Output: out, CacheRead: cacheRead, CacheWrite: cacheWrite,
 		Cost: usage.NanoUSD(cost),
-	}}
+	}
+	return r
 }
 
 // requestLinesGen generates up to 30 request lines, including none.
@@ -74,9 +92,9 @@ func requestLinesGen() *rapid.Generator[[]genRequest] {
 
 // lines returns the omp lines of generated requests, in order.
 func lines(rs []genRequest) []string {
-	out := make([]string, len(rs))
-	for i, r := range rs {
-		out[i] = r.line
+	out := make([]string, 0, len(rs))
+	for i := range rs {
+		out = rs[i].appendLines(out)
 	}
 	return out
 }
@@ -137,14 +155,13 @@ func headerFor(i int) string {
 	return fmt.Sprintf(`{"type":"session","version":3,"id":"s%d","timestamp":"2026-11-02T10:00:00.000Z","cwd":"/srv/dev/shop"}`, i+1)
 }
 
-// splitAcrossFiles spreads lines over 1 to len(sessionPaths) session files,
-// each starting with its own header. Lines keep their order within a file.
-func splitAcrossFiles(t *rapid.T, ls []string) fstest.MapFS {
+// Distribute whole workflows so a split never orphans a result.
+func splitAcrossFiles(t *rapid.T, rs []genRequest) fstest.MapFS {
 	n := rapid.IntRange(1, len(sessionPaths)).Draw(t, "session files")
 	perFile := make([][]string, n)
-	for i, l := range ls {
-		f := rapid.IntRange(0, n-1).Draw(t, fmt.Sprintf("file of line %d", i))
-		perFile[f] = append(perFile[f], l)
+	for i := range rs {
+		f := rapid.IntRange(0, n-1).Draw(t, fmt.Sprintf("file of request %d", i))
+		perFile[f] = rs[i].appendLines(perFile[f])
 	}
 	sessions := fstest.MapFS{}
 	for i, fileLines := range perFile {
