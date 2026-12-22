@@ -8,8 +8,8 @@ type toolRecords map[string][]toolRecord
 
 type toolRecord struct {
 	name   string
-	index  int               // position in Entries.ToolCalls, or -1 for excluded declarations
-	result *usage.ToolResult // nil for declarations
+	index  int              // position in Entries.ToolCalls, or -1 for excluded declarations
+	result *toolResultEntry // nil for declarations
 }
 
 func (records toolRecords) match(calls []usage.ToolCall) {
@@ -71,7 +71,7 @@ func matchPairs(calls []usage.ToolCall, history []toolRecord) {
 			end++
 		}
 		if declarations == 1 && end == 2 && history[0].index >= 0 {
-			calls[history[0].index].Result = history[1].result
+			history[1].result.applyTo(&calls[history[0].index])
 		}
 		history = history[end:]
 	}

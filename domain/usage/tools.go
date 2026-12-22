@@ -17,6 +17,7 @@ type ToolCall struct {
 	CalledAt       time.Time   // when the declaring request finished
 	Result         *ToolResult // nil when no result can be matched
 	Skill          string      // skill requested, even if the call failed
+	MCPServer      string      // empty for non-MCP tools or an unknown server
 }
 
 // ToolResult records what the harness reported, not what the output suggests.

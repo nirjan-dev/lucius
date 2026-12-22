@@ -133,7 +133,7 @@ func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usag
 			next = assistantPosition{afterContextBreak: !count}
 		case toolResultEntry:
 			if id := e.Message.ToolCallID; session != nil && id != "" {
-				records[id] = append(records[id], toolRecord{name: e.Message.ToolName, result: e.result()})
+				records[id] = append(records[id], toolRecord{name: e.Message.ToolName, result: &e})
 			}
 		case harnessCall:
 			if count {

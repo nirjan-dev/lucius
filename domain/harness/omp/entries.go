@@ -57,6 +57,7 @@ type toolResultEntry struct {
 		ToolName   string
 		IsError    resultFlag
 		Useless    resultFlag
+		Details    mcpDetails
 	}
 }
 
@@ -269,18 +270,21 @@ func (r *assistantReply) appendToolCalls(calls []usage.ToolCall, sessionID strin
 		}
 		calls = append(calls, usage.ToolCall{
 			SessionID: sessionID, RequestEntryID: r.ID, BlockIndex: i,
-			ID: block.id, Name: block.name, CalledAt: at.UTC(), Skill: block.skill,
+			ID: block.id, Name: block.name, CalledAt: at.UTC(),
+			Skill: block.skill, MCPServer: mcpServer(block.name, nil),
 		})
 	}
 	return calls
 }
 
-func (e toolResultEntry) result() *usage.ToolResult {
-	result := &usage.ToolResult{MarkedUnhelpful: e.Message.Useless.value}
+func (e *toolResultEntry) applyTo(call *usage.ToolCall) {
+	call.Result = &usage.ToolResult{MarkedUnhelpful: e.Message.Useless.value}
 	if e.Message.IsError.known {
-		result.IsError = new(e.Message.IsError.value)
+		call.Result.IsError = new(e.Message.IsError.value)
 	}
-	return result
+	if server := e.Message.Details.serverName; server != nil {
+		call.MCPServer = mcpServer(call.Name, server)
+	}
 }
 
 // request is the harness call in domain terms, with its purpose.
