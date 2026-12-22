@@ -58,13 +58,32 @@ type reportJSON struct {
 			TokensAfter  int64 `json:"tokens_after"`
 		} `json:"compactions"`
 	} `json:"context"`
-	HarnessCalls  []harnessCallJSON `json:"harness_calls"`
-	SessionGroups struct {
+	HarnessCalls      []harnessCallJSON      `json:"harness_calls"`
+	Tools             []toolJSON             `json:"tools"`
+	RequestEndReasons []requestEndReasonJSON `json:"request_end_reasons"`
+	SessionGroups     struct {
 		ByKind    []sessionGroupJSON `json:"by_kind"`
 		ByAgent   []sessionGroupJSON `json:"by_agent"`
 		ByProject []sessionGroupJSON `json:"by_project"`
 	} `json:"session_groups"`
 	Sessions []sessionJSON `json:"sessions"`
+}
+
+type toolJSON struct {
+	Tool            string `json:"tool"`
+	Calls           int    `json:"calls"`
+	Results         int    `json:"results"`
+	KnownOutcomes   int    `json:"known_outcomes"`
+	Errors          int    `json:"errors"`
+	ErrorRate       *int64 `json:"error_rate_bps"`
+	MarkedUnhelpful int    `json:"marked_unhelpful"`
+}
+
+type requestEndReasonJSON struct {
+	Model    string `json:"model"`
+	Reason   string `json:"reason"`
+	Requests int    `json:"requests"`
+	Share    int64  `json:"share_bps"`
 }
 
 type sessionGroupJSON struct {
@@ -301,6 +320,27 @@ func (d Driver) report(flags ...string) (usage.Report, error) {
 			return usage.Report{}, fmt.Errorf("decode lucius report: harness_calls[%d]: %w", i, err)
 		}
 		report.HarnessCalls[i] = totals
+	}
+	report.Tools = make([]usage.ToolTotals, len(out.Tools))
+	for i, row := range out.Tools {
+		report.Tools[i] = usage.ToolTotals{
+			Tool:            row.Tool,
+			Calls:           row.Calls,
+			Results:         row.Results,
+			KnownOutcomes:   row.KnownOutcomes,
+			Errors:          row.Errors,
+			ErrorRate:       (*usage.BasisPoints)(row.ErrorRate),
+			MarkedUnhelpful: row.MarkedUnhelpful,
+		}
+	}
+	report.RequestEndReasons = make([]usage.RequestEndReasonTotals, len(out.RequestEndReasons))
+	for i, row := range out.RequestEndReasons {
+		report.RequestEndReasons[i] = usage.RequestEndReasonTotals{
+			Model:    row.Model,
+			Reason:   usage.RequestEndReason(row.Reason),
+			Requests: row.Requests,
+			Share:    usage.BasisPoints(row.Share),
+		}
 	}
 	report.SessionGroups.ByKind, err = decodeSessionGroups("by_kind", out.SessionGroups.ByKind)
 	if err != nil {

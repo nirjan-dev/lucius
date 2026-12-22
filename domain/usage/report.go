@@ -27,14 +27,47 @@ type ModelTotals struct {
 	CacheHitRate BasisPoints
 }
 
+// ToolTotals counts calls to one tool across all sessions in the period.
+type ToolTotals struct {
+	Tool            string
+	Calls           int
+	Results         int
+	KnownOutcomes   int // results with an explicit success or failure
+	Errors          int
+	ErrorRate       *BasisPoints // errors per known outcome; nil if none are known
+	MarkedUnhelpful int
+}
+
+// RequestEndReason describes why a request ended, not whether its task succeeded.
+type RequestEndReason string
+
+const (
+	FinishedReason       RequestEndReason = "finished"
+	RequestedToolsReason RequestEndReason = "requested_tools"
+	TokenLimitReason     RequestEndReason = "token_limit"
+	FailedReason         RequestEndReason = "failed"
+	InterruptedReason    RequestEndReason = "interrupted"
+	UnknownReason        RequestEndReason = "unknown"
+)
+
+// RequestEndReasonTotals counts one model's assistant requests that ended for the same reason.
+type RequestEndReasonTotals struct {
+	Model    string
+	Reason   RequestEndReason
+	Requests int
+	Share    BasisPoints // of this model's assistant requests in the period
+}
+
 // Report is what a user learns from Lucius, whichever way it is delivered.
 type Report struct {
-	Models        []ModelTotals
-	Period        Period
-	Context       ContextTotals
-	HarnessCalls  []HarnessCallTotals
-	SessionGroups SessionGroups
-	Sessions      []SessionTotals
+	Models            []ModelTotals
+	Period            Period
+	Context           ContextTotals
+	HarnessCalls      []HarnessCallTotals
+	Tools             []ToolTotals
+	RequestEndReasons []RequestEndReasonTotals
+	SessionGroups     SessionGroups
+	Sessions          []SessionTotals
 }
 
 // Period is the span of time a report covers: requests that finished at or

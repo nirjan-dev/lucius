@@ -14,7 +14,7 @@ import (
 )
 
 // Report reads every omp session file under sessions and builds the report
-// from the requests and compactions in period.
+// from the requests, tool calls and compactions in period.
 func Report(sessions fs.FS, period usage.Period) (usage.Report, error) {
 	entries, err := ReadSessions(sessions, period)
 	if err != nil {
@@ -25,26 +25,30 @@ func Report(sessions fs.FS, period usage.Period) (usage.Report, error) {
 		return usage.Report{}, err
 	}
 	return usage.Report{
-		Models:        usage.Totals(entries.Requests),
-		Period:        period,
-		Context:       usage.ContextOf(entries.Requests, entries.Compactions),
-		HarnessCalls:  usage.HarnessCallsOf(entries.Requests, categoryOf),
-		SessionGroups: usage.SessionGroupsOf(rows, entries.Requests),
-		Sessions:      rows,
+		Models:            usage.Totals(entries.Requests),
+		Period:            period,
+		Context:           usage.ContextOf(entries.Requests, entries.Compactions),
+		HarnessCalls:      usage.HarnessCallsOf(entries.Requests, categoryOf),
+		Tools:             usage.ToolsOf(entries.ToolCalls),
+		RequestEndReasons: usage.RequestEndReasonsOf(entries.Requests),
+		SessionGroups:     usage.SessionGroupsOf(rows, entries.Requests),
+		Sessions:          rows,
 	}, nil
 }
 
-// Entries holds session metadata and the requests and compactions recorded
-// during the report period.
+// Entries holds session metadata and the requests, tool calls and compactions
+// recorded during the report period.
 type Entries struct {
 	Sessions    []usage.Session
 	Requests    []usage.Request
+	ToolCalls   []usage.ToolCall
 	Compactions []usage.Compaction
 }
 
 // ReadSessions reads the omp files under sessions. The period filters requests
-// and compactions by entry time, not sessions by start time. Byte-identical
-// files count once. Any other repeated session ID is an error.
+// (including their tool calls) and compactions by entry time, not sessions
+// by start time. Byte-identical files count once. Any other repeated session
+// ID is an error.
 func ReadSessions(sessions fs.FS, period usage.Period) (Entries, error) {
 	files, err := findSessionFiles(sessions)
 	if err != nil {
@@ -76,6 +80,7 @@ func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usag
 	var session *usage.Session
 	var legacyParent bool
 	var next assistantPosition
+	records := make(toolRecords)
 	for {
 		readLine, err := reader.ReadBytes('\n')
 		if errors.Is(err, io.EOF) {
@@ -90,11 +95,13 @@ func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usag
 			continue
 		}
 
-		// Only requests and compactions are filtered by period. A session's
-		// identity can be recorded long before its first request in the period.
+		// A session's identity can be recorded long before its first request
+		// in the period.
 		count := session != nil && isWithinPeriod(at, period)
 		switch e := entry.(type) {
 		case sessionHeader:
+			records.match(entries.ToolCalls)
+			clear(records)
 			session = nil
 			if e.ID == "" {
 				continue
@@ -119,8 +126,15 @@ func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usag
 			if count {
 				entries.Requests = append(entries.Requests, e.request(session.ID, next))
 			}
+			if session != nil {
+				entries.ToolCalls = e.appendToolCalls(entries.ToolCalls, session.ID, at, records, count)
+			}
 			// Even an excluded reply consumes the first reply of a session or prompt.
 			next = assistantPosition{afterContextBreak: !count}
+		case toolResultEntry:
+			if id := e.Message.ToolCallID; session != nil && id != "" {
+				records[id] = append(records[id], toolRecord{name: e.Message.ToolName, result: &e})
+			}
 		case harnessCall:
 			if count {
 				entries.Requests = append(entries.Requests, e.request(session.ID))
@@ -134,6 +148,7 @@ func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usag
 		}
 	}
 
+	records.match(entries.ToolCalls)
 	return nil
 }
 

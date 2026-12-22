@@ -22,7 +22,7 @@ const emptySessionGroupsJSON = `"session_groups":{"by_kind":[],"by_agent":[],"by
 
 // emptyModelsCLIOutput is what report prints when the built report has no
 // models and covers all time.
-const emptyModelsCLIOutput = `{"models":[],"period":{"from":null,"to":null},` + emptyContextJSON + `,"harness_calls":[],` + emptySessionGroupsJSON + `,"sessions":[]}` + "\n"
+const emptyModelsCLIOutput = `{"models":[],"period":{"from":null,"to":null},` + emptyContextJSON + `,"harness_calls":[],"tools":[],"request_end_reasons":[],` + emptySessionGroupsJSON + `,"sessions":[]}` + "\n"
 
 func TestReport(t *testing.T) {
 	dir := t.TempDir()
@@ -157,7 +157,7 @@ func TestReportPrintsTheBuiltReport(t *testing.T) {
 	assert.NoError(t, err)
 
 	assert.Equal(t,
-		`{"models":[{"model":"acme/large-1","requests":1,"input_tokens":1000,"output_tokens":0,"cache_read_tokens":0,"cache_write_tokens":0,"total_tokens":1000,"cost_usd":0.09965,"cache_hit_rate_bps":5679}],"period":{"from":null,"to":null},`+emptyContextJSON+`,"harness_calls":[],`+emptySessionGroupsJSON+`,"sessions":[]}`+"\n",
+		`{"models":[{"model":"acme/large-1","requests":1,"input_tokens":1000,"output_tokens":0,"cache_read_tokens":0,"cache_write_tokens":0,"total_tokens":1000,"cost_usd":0.09965,"cache_hit_rate_bps":5679}],"period":{"from":null,"to":null},`+emptyContextJSON+`,"harness_calls":[],"tools":[],"request_end_reasons":[],`+emptySessionGroupsJSON+`,"sessions":[]}`+"\n",
 		out.String())
 }
 
@@ -187,6 +187,36 @@ func TestReportPrintsHarnessCalls(t *testing.T) {
 		`{"purpose":"find","requests":1,"prompt_tokens":300,"cost_usd":0.000000001}]},` +
 		`{"category":"unknown","requests":1,"prompt_tokens":40,"cost_usd":0,"purposes":[` +
 		`{"purpose":"(missing)","requests":1,"prompt_tokens":40,"cost_usd":0}]}]`
+	assert.Contains(t, out.String(), want)
+}
+
+func TestReportPrintsTools(t *testing.T) {
+	stub := &StubReportBuilder{Report: usage.Report{Tools: []usage.ToolTotals{
+		{Tool: "read", Calls: 3, Results: 2, KnownOutcomes: 2, Errors: 1, ErrorRate: new(usage.BasisPoints(5000)), MarkedUnhelpful: 1},
+		{Tool: "", Calls: 1, Results: 1},
+	}}}
+	var out bytes.Buffer
+	app := cli.App{Out: &out, BuildReport: stub.BuildReport}
+
+	assert.NoError(t, app.Run([]string{"report", "--local", t.TempDir()}))
+	const want = `"tools":[` +
+		`{"tool":"read","calls":3,"results":2,"known_outcomes":2,"errors":1,"error_rate_bps":5000,"marked_unhelpful":1},` +
+		`{"tool":"","calls":1,"results":1,"known_outcomes":0,"errors":0,"error_rate_bps":null,"marked_unhelpful":0}]`
+	assert.Contains(t, out.String(), want)
+}
+
+func TestReportPrintsRequestEndReasons(t *testing.T) {
+	stub := &StubReportBuilder{Report: usage.Report{RequestEndReasons: []usage.RequestEndReasonTotals{
+		{Model: "acme/large-1", Reason: usage.RequestedToolsReason, Requests: 2, Share: 6667},
+		{Model: "acme/large-1", Reason: usage.InterruptedReason, Requests: 1, Share: 3333},
+	}}}
+	var out bytes.Buffer
+	app := cli.App{Out: &out, BuildReport: stub.BuildReport}
+
+	assert.NoError(t, app.Run([]string{"report", "--local", t.TempDir()}))
+	const want = `"request_end_reasons":[` +
+		`{"model":"acme/large-1","reason":"requested_tools","requests":2,"share_bps":6667},` +
+		`{"model":"acme/large-1","reason":"interrupted","requests":1,"share_bps":3333}]`
 	assert.Contains(t, out.String(), want)
 }
 
@@ -366,6 +396,18 @@ func TestReportPrintsATable(t *testing.T) {
 						},
 					},
 				},
+				Tools: []usage.ToolTotals{
+					{Tool: "read", Calls: 1234, Results: 1200, KnownOutcomes: 1200, Errors: 400, ErrorRate: new(usage.BasisPoints(3333)), MarkedUnhelpful: 12},
+					{Tool: "", Calls: 1, Results: 1},
+				},
+				RequestEndReasons: []usage.RequestEndReasonTotals{
+					{Model: "acme/large-1", Reason: usage.FinishedReason, Requests: 1234, Share: 6170},
+					{Model: "acme/large-1", Reason: usage.RequestedToolsReason, Requests: 500, Share: 2500},
+					{Model: "acme/large-1", Reason: usage.InterruptedReason, Requests: 150, Share: 750},
+					{Model: "acme/large-1", Reason: usage.TokenLimitReason, Requests: 100, Share: 500},
+					{Model: "acme/large-1", Reason: usage.FailedReason, Requests: 10, Share: 50},
+					{Model: "acme/large-1", Reason: usage.UnknownReason, Requests: 6, Share: 30},
+				},
 				SessionGroups: usage.SessionGroups{
 					ByKind: []usage.SessionGroupTotals{
 						{
@@ -446,6 +488,22 @@ HARNESS CALLS
  tool     │ web-search │        1 │        50,000 │      $0.0048
           │ Total      │        1 │        50,000 │      $0.0048
 
+TOOLS
+ Tool    │ Calls │ Results │ Known outcomes │ Errors │ Error rate │ Marked unhelpful
+─────────┼───────┼─────────┼────────────────┼────────┼────────────┼──────────────────
+ read    │ 1,234 │   1,200 │          1,200 │    400 │      33.3% │               12
+ Unknown │     1 │       1 │              0 │      0 │          - │                0
+
+HOW ASSISTANT REQUESTS ENDED
+ Model        │ How it ended        │ Requests │ Share
+──────────────┼─────────────────────┼──────────┼───────
+ acme/large-1 │ Finished normally   │    1,234 │ 61.7%
+ acme/large-1 │ Requested tools     │      500 │ 25.0%
+ acme/large-1 │ Request interrupted │      150 │  7.5%
+ acme/large-1 │ Reached token limit │      100 │  5.0%
+ acme/large-1 │ Request failed      │       10 │  0.5%
+ acme/large-1 │ Reason unavailable  │        6 │  0.3%
+
 SESSIONS BY KIND
           │          │          │         │        │ Start-up │ Mean tokens
  Kind     │ Sessions │ Requests │    Cost │ Starts │   tokens │   per start
@@ -509,6 +567,12 @@ Compactions: 0
 
 HARNESS CALLS
 No harness calls in this period.
+
+TOOLS
+No tool calls in this period.
+
+HOW ASSISTANT REQUESTS ENDED
+No assistant requests in this period.
 
 SESSIONS BY KIND
 No sessions in this period.

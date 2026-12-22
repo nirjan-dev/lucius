@@ -1,10 +1,5 @@
 package usage
 
-import (
-	"cmp"
-	"slices"
-)
-
 // ContextTotals is the context section of a report: where every prompt token
 // in the period went, as five categories that add up to PromptTokens, plus the
 // compactions in the period.
@@ -114,7 +109,7 @@ func ContextOf(requests []Request, compactions []Compaction) ContextTotals {
 	for i, category := range categories {
 		tokens[i] = max(category.Tokens, 0)
 	}
-	for i, share := range sharesOfPrompt(tokens) {
+	for i, share := range sharesOf(tokens) {
 		categories[i].Share = share
 	}
 	contextTotals.Above100k.Share = basisPoints(contextTotals.Above100k.PromptTokens, contextTotals.PromptTokens)
@@ -127,46 +122,6 @@ func ContextOf(requests []Request, compactions []Compaction) ContextTotals {
 	}
 
 	return contextTotals
-}
-
-// sharesOfPrompt gives each category of prompt tokens its share of the whole,
-// so the shares add up to exactly 10000 basis points whenever there are
-// tokens, and are all zero when there are none. It uses largest remainder:
-// each share is tokens × 10000 ÷ total rounded down; the leftover basis points
-// then go one each to the categories with the largest remainders, and a tie
-// goes to the earlier category. Shares come back in the order of parts. No
-// part may be negative.
-func sharesOfPrompt(parts []int64) []BasisPoints {
-	var total int64
-	for _, tokens := range parts {
-		total += tokens
-	}
-	shares := make([]BasisPoints, len(parts))
-	if total == 0 {
-		return shares
-	}
-
-	remainders := make([]int64, len(parts))
-	leftover := int64(10_000)
-	for i, tokens := range parts {
-		shares[i] = BasisPoints(tokens * 10_000 / total)
-		remainders[i] = tokens * 10_000 % total
-		leftover -= int64(shares[i])
-	}
-
-	// Indexes of parts, largest remainder first; the stable sort keeps
-	// tied parts in their original order.
-	byRemainder := make([]int, len(parts))
-	for i := range byRemainder {
-		byRemainder[i] = i
-	}
-	slices.SortStableFunc(byRemainder, func(a, b int) int {
-		return cmp.Compare(remainders[b], remainders[a])
-	})
-	for _, i := range byRemainder[:leftover] {
-		shares[i]++
-	}
-	return shares
 }
 
 // ContextPart is one category of prompt tokens, with the requests that

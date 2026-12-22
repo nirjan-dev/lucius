@@ -38,6 +38,9 @@ _Avoid_: repo, workspace, folder
 One model call inside a **Session**, with its tokens, cost and **Context composition**.
 _Avoid_: turn, message, call
 
+**Request end reason**:
+Why a **Request** ended, independently of whether the work it contributed to succeeded.
+
 **Harness call**:
 A **Request** the **Harness** makes for itself rather than as a turn of the **Session**, labelled with its purpose and a category: feature (next-prompt prediction, recaps, titles, progress probes), tool (a tool's own model call, such as web search), maintenance (**Compaction**) or unknown (a missing or unrecognised purpose).
 _Avoid_: helper call, background call, side call, oneshot, model usage
@@ -55,8 +58,14 @@ The prompt tokens of a **Session**'s first **Request** that is not a **Harness c
 The largest prompt token count among a **Session**'s **Requests** in the report period, excluding **Harness calls**.
 
 **Tool call**:
-One use of a tool by the model inside a **Session**, with whether it failed and how much output it returned.
+One tool invocation requested by the model inside a **Session**. A **Request** can make several tool calls, and each counts even if no result comes back.
 _Avoid_: tool use, function call, action
+
+**Tool result**:
+The response a **Harness** records for a **Tool call**. A result can report success, report an error or leave the outcome unknown.
+
+**Unhelpful result**:
+A **Tool result** the **Harness** explicitly marked as unhelpful, independently of whether the tool reported an error.
 
 **Skill load**:
 A **Tool call** that reads a skill's instructions into a **Session**'s context.

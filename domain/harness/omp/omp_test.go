@@ -129,7 +129,7 @@ func TestReport(t *testing.T) {
 		{
 			name: "lines that are not requests are skipped",
 			sessions: fstest.MapFS{mainSessionPath: file(
-				title, header1, modelChg, thinking, user, assistantLarge1, toolUse, result,
+				title, header1, modelChg, thinking, user, assistantLarge1, untimedToolStart, result,
 			)},
 			want: onlyLarge1,
 		},

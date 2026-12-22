@@ -43,9 +43,98 @@ type assistantReply struct {
 	Message struct {
 		Provider        string
 		Model           string
+		StopReason      stopReason
+		Content         assistantContent
 		Usage           entryUsage
 		ContextSnapshot *contextSnapshot // nil on aborted and failed replies
 	}
+}
+
+// toolResultEntry deliberately has no field for output or error text.
+type toolResultEntry struct {
+	Message struct {
+		ToolCallID string
+		ToolName   string
+		IsError    resultFlag
+		Useless    resultFlag
+		Details    mcpDetails
+	}
+}
+
+// Missing or malformed flags must not turn a result into a success
+// or discard its other fields.
+type resultFlag struct {
+	known bool
+	value bool
+}
+
+func (f *resultFlag) UnmarshalJSON(data []byte) error {
+	switch string(data) {
+	case "true":
+		*f = resultFlag{known: true, value: true}
+	case "false":
+		*f = resultFlag{known: true}
+	default:
+		*f = resultFlag{}
+	}
+	return nil
+}
+
+// Preserve block positions, not message text or arguments. A reply with
+// non-array content still contributes its request and usage.
+type assistantContent []assistantBlock
+
+func (c *assistantContent) UnmarshalJSON(data []byte) error {
+	if data[0] != '[' {
+		return nil
+	}
+	return json.Unmarshal(data, (*[]assistantBlock)(c))
+}
+
+type assistantBlock struct {
+	isToolCall bool
+	id, name   string
+	skill      string
+}
+
+func (b *assistantBlock) UnmarshalJSON(data []byte) error {
+	var block struct{ Type, ID, Name string }
+	if err := json.Unmarshal(data, &block); err != nil || block.Type != "toolCall" {
+		return nil // An unrelated or malformed block cannot hide its neighbours.
+	}
+	*b = assistantBlock{isToolCall: true, id: block.ID, name: block.Name}
+	if block.Name == "read" {
+		b.skill = readSkill(data)
+	}
+	return nil
+}
+
+// Keep only the end reason, never an arbitrary label. A malformed stop reason
+// must not discard the request's usage.
+type stopReason struct {
+	endReason usage.RequestEndReason
+}
+
+func (r *stopReason) UnmarshalJSON(data []byte) error {
+	var label string
+	if err := json.Unmarshal(data, &label); err != nil {
+		label = ""
+	}
+	switch label {
+	case "stop":
+		r.endReason = usage.FinishedReason
+	case "toolUse":
+		r.endReason = usage.RequestedToolsReason
+	case "length":
+		r.endReason = usage.TokenLimitReason
+	case "error":
+		r.endReason = usage.FailedReason
+	case "aborted":
+		r.endReason = usage.InterruptedReason
+	default:
+		r.endReason = usage.UnknownReason
+	}
+	return nil
 }
 
 // harnessCall is a request omp made for itself (type "model_usage").
@@ -68,6 +157,7 @@ func (sessionHeader) sessionEntry()   {}
 func (sessionInit) sessionEntry()     {}
 func (userPrompt) sessionEntry()      {}
 func (assistantReply) sessionEntry()  {}
+func (toolResultEntry) sessionEntry() {}
 func (harnessCall) sessionEntry()     {}
 func (compactionEntry) sessionEntry() {}
 
@@ -96,6 +186,8 @@ func decodeEntry(line []byte) (entry sessionEntry, at time.Time, ok bool) {
 		return userPrompt{}, e.Timestamp, true
 	case e.Type == "message" && e.Message.Role == "assistant":
 		entry, ok = decodeAs[assistantReply](line)
+	case e.Type == "message" && e.Message.Role == "toolResult":
+		entry, ok = decodeAs[toolResultEntry](line)
 	case e.Type == "model_usage":
 		entry, ok = decodeAs[harnessCall](line)
 	case e.Type == "compaction":
@@ -151,11 +243,48 @@ type assistantPosition struct {
 // request is the reply in domain terms, with its context composition.
 func (r assistantReply) request(sessionID string, position assistantPosition) usage.Request {
 	request := toRequest(sessionID, r.ID, r.Message.Provider, r.Message.Model, r.Message.Usage)
+	request.EndReason = cmp.Or(r.Message.StopReason.endReason, usage.UnknownReason)
 	request.FirstAssistant = position.firstInSession
 	request.AfterContextBreak = position.afterContextBreak
 	request.FirstAfterUserPrompt = position.firstAfterUserPrompt
 	request.Composition = r.Message.ContextSnapshot.composition()
 	return request
+}
+
+// Excluded declarations still participate in matching: their results
+// must not be attributed to a retry inside the period.
+func (r *assistantReply) appendToolCalls(calls []usage.ToolCall, sessionID string, at time.Time, records toolRecords, count bool) []usage.ToolCall {
+	for i, block := range r.Message.Content {
+		if !block.isToolCall {
+			continue
+		}
+		if block.id != "" {
+			index := -1
+			if count {
+				index = len(calls)
+			}
+			records[block.id] = append(records[block.id], toolRecord{name: block.name, index: index})
+		}
+		if !count {
+			continue
+		}
+		calls = append(calls, usage.ToolCall{
+			SessionID: sessionID, RequestEntryID: r.ID, BlockIndex: i,
+			ID: block.id, Name: block.name, CalledAt: at.UTC(),
+			Skill: block.skill, MCPServer: mcpServer(block.name, nil),
+		})
+	}
+	return calls
+}
+
+func (e *toolResultEntry) applyTo(call *usage.ToolCall) {
+	call.Result = &usage.ToolResult{MarkedUnhelpful: e.Message.Useless.value}
+	if e.Message.IsError.known {
+		call.Result.IsError = new(e.Message.IsError.value)
+	}
+	if server := e.Message.Details.serverName; server != nil {
+		call.MCPServer = mcpServer(call.Name, server)
+	}
 }
 
 // request is the harness call in domain terms, with its purpose.

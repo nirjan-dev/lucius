@@ -43,10 +43,10 @@ func TestPropertyReportAgreesWithTotals(t *testing.T) {
 // the period or the usage measured across all sessions.
 func TestPropertySplittingIntoFilesPreservesAggregateUsage(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
-		ls := lines(requestLinesGen().Draw(t, "requests"))
+		rs := requestLinesGen().Draw(t, "requests")
 
-		one := mustReport(t, singleSession(ls))
-		split := mustReport(t, splitAcrossFiles(t, ls))
+		one := mustReport(t, singleSession(lines(rs)))
+		split := mustReport(t, splitAcrossFiles(t, rs))
 		if !reflect.DeepEqual(one.Period, split.Period) {
 			t.Fatalf("splitting changed the period\none file: %+v\nsplit:    %+v", one.Period, split.Period)
 		}
@@ -59,11 +59,42 @@ func TestPropertySplittingIntoFilesPreservesAggregateUsage(t *testing.T) {
 		if !reflect.DeepEqual(one.HarnessCalls, split.HarnessCalls) {
 			t.Fatalf("splitting changed harness calls\none file: %+v\nsplit:    %+v", one.HarnessCalls, split.HarnessCalls)
 		}
+		if !reflect.DeepEqual(one.Tools, split.Tools) {
+			t.Fatalf("splitting changed tools\none file: %+v\nsplit:    %+v", one.Tools, split.Tools)
+		}
 	})
 }
 
-// Lines that are not requests, an unfinished last line and files that are
-// not sessions never change the report.
+func TestPropertyUniqueToolIDsMatchInAnyOrder(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		rs := requestLinesGen().Draw(t, "requests")
+		want := make(map[string]*usage.ToolResult)
+		for i := range rs {
+			if rs[i].callID != "" {
+				want[rs[i].callID] = rs[i].wantResult
+			}
+		}
+
+		shuffled := rapid.Permutation(lines(rs)).Draw(t, "file order")
+		entries, err := omp.ReadSessions(singleSession(shuffled), usage.Period{})
+		if err != nil {
+			t.Fatalf("ReadSessions: %v", err)
+		}
+		if len(entries.ToolCalls) != len(want) {
+			t.Fatalf("got %d tool calls, want %d", len(entries.ToolCalls), len(want))
+		}
+		for _, call := range entries.ToolCalls {
+			result, ok := want[call.ID]
+			if !ok || !reflect.DeepEqual(call.Result, result) {
+				t.Fatalf("wrong match for %q: got %+v, want %+v", call.ID, call.Result, result)
+			}
+			delete(want, call.ID)
+		}
+	})
+}
+
+// Ignored lines, an unfinished last line and files that are not sessions
+// never change the report.
 func TestPropertyNoiseChangesNothing(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		ls := lines(requestLinesGen().Draw(t, "requests"))
