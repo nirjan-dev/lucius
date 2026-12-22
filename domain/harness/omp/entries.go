@@ -93,6 +93,7 @@ func (c *assistantContent) UnmarshalJSON(data []byte) error {
 type assistantBlock struct {
 	isToolCall bool
 	id, name   string
+	skill      string
 }
 
 func (b *assistantBlock) UnmarshalJSON(data []byte) error {
@@ -101,6 +102,9 @@ func (b *assistantBlock) UnmarshalJSON(data []byte) error {
 		return nil // An unrelated or malformed block cannot hide its neighbours.
 	}
 	*b = assistantBlock{isToolCall: true, id: block.ID, name: block.Name}
+	if block.Name == "read" {
+		b.skill = readSkill(data)
+	}
 	return nil
 }
 
@@ -265,7 +269,7 @@ func (r *assistantReply) appendToolCalls(calls []usage.ToolCall, sessionID strin
 		}
 		calls = append(calls, usage.ToolCall{
 			SessionID: sessionID, RequestEntryID: r.ID, BlockIndex: i,
-			ID: block.id, Name: block.name, CalledAt: at.UTC(),
+			ID: block.id, Name: block.name, CalledAt: at.UTC(), Skill: block.skill,
 		})
 	}
 	return calls

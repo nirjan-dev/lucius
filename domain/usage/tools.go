@@ -16,6 +16,7 @@ type ToolCall struct {
 	Name           string
 	CalledAt       time.Time   // when the declaring request finished
 	Result         *ToolResult // nil when no result can be matched
+	Skill          string      // skill requested, even if the call failed
 }
 
 // ToolResult records what the harness reported, not what the output suggests.
