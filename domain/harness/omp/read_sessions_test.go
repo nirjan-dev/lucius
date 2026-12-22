@@ -36,7 +36,7 @@ func TestReadSessions(t *testing.T) {
 			}, got.Sessions)
 			assert.Equal(t, []usage.Request{
 				{
-					SessionID: "s1", EntryID: tc.replyID, Model: "acme/large-1", FirstAssistant: true,
+					SessionID: "s1", EntryID: tc.replyID, Model: "acme/large-1", EndReason: usage.UnknownReason, FirstAssistant: true,
 					Input: 1000, Output: 200, CacheRead: 3000, CacheWrite: 400, Cost: 14_000_000,
 				},
 				{

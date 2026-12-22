@@ -38,6 +38,9 @@ func writeTable(w io.Writer, r usage.Report) error {
 		"HARNESS CALLS",
 		harnessCallsTable(r.HarnessCalls),
 		"",
+		"HOW ASSISTANT REQUESTS ENDED",
+		requestEndReasonsTable(r.RequestEndReasons),
+		"",
 		"SESSIONS BY KIND",
 		sessionGroupsTable("Kind", r.SessionGroups.ByKind, noSessions),
 		"",
@@ -167,6 +170,34 @@ func harnessCallsTable(calls []usage.HarnessCallTotals) string {
 
 func harnessCallRow(category, purpose string, requests int, promptTokens int64, cost usage.NanoUSD) table.Row {
 	return table.Row{category, purpose, groupDigits(int64(requests)), groupDigits(promptTokens), "$" + dollars(cost)}
+}
+
+func requestEndReasonsTable(rows []usage.RequestEndReasonTotals) string {
+	if len(rows) == 0 {
+		return "No assistant requests in this period."
+	}
+	t := newReportTable(2, table.Row{"Model", "How it ended", "Requests", "Share"})
+	for _, row := range rows {
+		t.AppendRow(table.Row{row.Model, endReasonLabel(row.Reason), groupDigits(int64(row.Requests)), percent(row.Share)})
+	}
+	return t.Render()
+}
+
+func endReasonLabel(reason usage.RequestEndReason) string {
+	switch reason {
+	case usage.FinishedReason:
+		return "Finished normally"
+	case usage.RequestedToolsReason:
+		return "Requested tools"
+	case usage.TokenLimitReason:
+		return "Reached token limit"
+	case usage.FailedReason:
+		return "Request failed"
+	case usage.InterruptedReason:
+		return "Request interrupted"
+	default:
+		return "Reason unavailable"
+	}
 }
 
 const noSessions = "No sessions in this period."

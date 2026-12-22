@@ -61,12 +61,20 @@ func parseSince(value string) (time.Duration, error) {
 // reportOutput is what `lucius report --format json` prints: the CLI's output
 // contract, separate from the domain's types.
 type reportOutput struct {
-	Models        []modelOutput       `json:"models"`
-	Period        periodOutput        `json:"period"`
-	Context       contextOutput       `json:"context"`
-	HarnessCalls  []harnessCallOutput `json:"harness_calls"`
-	SessionGroups sessionGroupsOutput `json:"session_groups"`
-	Sessions      []sessionOutput     `json:"sessions"`
+	Models            []modelOutput            `json:"models"`
+	Period            periodOutput             `json:"period"`
+	Context           contextOutput            `json:"context"`
+	HarnessCalls      []harnessCallOutput      `json:"harness_calls"`
+	RequestEndReasons []requestEndReasonOutput `json:"request_end_reasons"`
+	SessionGroups     sessionGroupsOutput      `json:"session_groups"`
+	Sessions          []sessionOutput          `json:"sessions"`
+}
+
+type requestEndReasonOutput struct {
+	Model    string `json:"model"`
+	Reason   string `json:"reason"`
+	Requests int    `json:"requests"`
+	Share    int64  `json:"share_bps"`
 }
 
 type sessionGroupsOutput struct {
@@ -178,10 +186,11 @@ type modelOutput struct {
 
 func newReportOutput(r usage.Report) reportOutput {
 	out := reportOutput{
-		Models:       []modelOutput{}, // [] rather than null when empty
-		Period:       periodOutput{From: r.Period.From, To: r.Period.To},
-		Context:      newContextOutput(r.Context),
-		HarnessCalls: make([]harnessCallOutput, len(r.HarnessCalls)),
+		Models:            []modelOutput{}, // [] rather than null when empty
+		Period:            periodOutput{From: r.Period.From, To: r.Period.To},
+		Context:           newContextOutput(r.Context),
+		HarnessCalls:      make([]harnessCallOutput, len(r.HarnessCalls)),
+		RequestEndReasons: make([]requestEndReasonOutput, len(r.RequestEndReasons)),
 		SessionGroups: sessionGroupsOutput{
 			ByKind:    newSessionGroupOutputs(r.SessionGroups.ByKind),
 			ByAgent:   newSessionGroupOutputs(r.SessionGroups.ByAgent),
@@ -204,6 +213,14 @@ func newReportOutput(r usage.Report) reportOutput {
 	}
 	for i, c := range r.HarnessCalls {
 		out.HarnessCalls[i] = newHarnessCallOutput(c)
+	}
+	for i, row := range r.RequestEndReasons {
+		out.RequestEndReasons[i] = requestEndReasonOutput{
+			Model:    row.Model,
+			Reason:   string(row.Reason),
+			Requests: row.Requests,
+			Share:    int64(row.Share),
+		}
 	}
 	for i := range r.Sessions {
 		out.Sessions[i] = newSessionOutput(&r.Sessions[i])

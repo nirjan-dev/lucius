@@ -105,6 +105,21 @@ var blogHarnessCallsOnly = []usage.HarnessCallTotals{
 	},
 }
 
+// Eight assistant requests, including the abort and both Explore replies.
+// The two titles and the recap are harness calls, not assistant replies.
+// Each model has its own denominator: five requests for large-1, three for medium-1.
+var everyRequestEndReason = []usage.RequestEndReasonTotals{
+	{Model: "acme/large-1", Reason: "finished", Requests: 3, Share: 6000},
+	{Model: "acme/large-1", Reason: "interrupted", Requests: 1, Share: 2000},
+	{Model: "acme/large-1", Reason: "requested_tools", Requests: 1, Share: 2000},
+	{Model: "acme/medium-1", Reason: "finished", Requests: 2, Share: 6667},
+	{Model: "acme/medium-1", Reason: "requested_tools", Requests: 1, Share: 3333},
+}
+
+var blogRequestEndReasonsOnly = []usage.RequestEndReasonTotals{
+	{Model: "acme/large-1", Reason: "finished", Requests: 1, Share: 10000},
+}
+
 // Explore's work belongs to shop, but not to the main sessions' spend.
 var everySessionGroup = usage.SessionGroups{
 	ByKind: []usage.SessionGroupTotals{

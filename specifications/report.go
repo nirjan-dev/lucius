@@ -30,6 +30,7 @@ func ReportSpecification(t *testing.T, lucius Lucius) {
 	assertPeriodHasNoStartOrEnd(t, report.Period)
 	assert.Equal(t, everyRequestContext, report.Context)
 	assert.Equal(t, everyHarnessCall, report.HarnessCalls)
+	assert.Equal(t, everyRequestEndReason, report.RequestEndReasons)
 	assert.Equal(t, everySessionGroup, report.SessionGroups)
 	assertSessions(t, everySession, report.Sessions)
 
@@ -40,6 +41,7 @@ func ReportSpecification(t *testing.T, lucius Lucius) {
 	assertPeriodStartsAgoAndEndsNow(t, time.Hour, report.Period)
 	assert.Equal(t, blogRequestsOnlyContext, report.Context)
 	assert.Equal(t, blogHarnessCallsOnly, report.HarnessCalls)
+	assert.Equal(t, blogRequestEndReasonsOnly, report.RequestEndReasons)
 	assert.Equal(t, blogSessionGroupsOnly, report.SessionGroups)
 	assertSessions(t, blogSessionOnly, report.Sessions)
 }

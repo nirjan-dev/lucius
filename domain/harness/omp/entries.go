@@ -43,9 +43,38 @@ type assistantReply struct {
 	Message struct {
 		Provider        string
 		Model           string
+		StopReason      stopReason
 		Usage           entryUsage
 		ContextSnapshot *contextSnapshot // nil on aborted and failed replies
 	}
+}
+
+// Keep only the end reason, never an arbitrary label. A malformed stop reason
+// must not discard the request's usage.
+type stopReason struct {
+	endReason usage.RequestEndReason
+}
+
+func (r *stopReason) UnmarshalJSON(data []byte) error {
+	var label string
+	if err := json.Unmarshal(data, &label); err != nil {
+		label = ""
+	}
+	switch label {
+	case "stop":
+		r.endReason = usage.FinishedReason
+	case "toolUse":
+		r.endReason = usage.RequestedToolsReason
+	case "length":
+		r.endReason = usage.TokenLimitReason
+	case "error":
+		r.endReason = usage.FailedReason
+	case "aborted":
+		r.endReason = usage.InterruptedReason
+	default:
+		r.endReason = usage.UnknownReason
+	}
+	return nil
 }
 
 // harnessCall is a request omp made for itself (type "model_usage").
@@ -151,6 +180,7 @@ type assistantPosition struct {
 // request is the reply in domain terms, with its context composition.
 func (r assistantReply) request(sessionID string, position assistantPosition) usage.Request {
 	request := toRequest(sessionID, r.ID, r.Message.Provider, r.Message.Model, r.Message.Usage)
+	request.EndReason = cmp.Or(r.Message.StopReason.endReason, usage.UnknownReason)
 	request.FirstAssistant = position.firstInSession
 	request.AfterContextBreak = position.afterContextBreak
 	request.FirstAfterUserPrompt = position.firstAfterUserPrompt

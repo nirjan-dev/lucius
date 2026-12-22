@@ -5,6 +5,7 @@ type Request struct {
 	SessionID  string
 	EntryID    string // the harness's ID for this entry, not its parent
 	Model      string
+	EndReason  RequestEndReason // empty for harness calls
 	Input      int64
 	Output     int64
 	CacheRead  int64
