@@ -184,13 +184,9 @@ func toolsTable(rows []usage.ToolTotals) string {
 	}
 	t := newReportTable(1, table.Row{"Tool", "Calls", "Results", "Known outcomes", "Errors", "Error rate", "Marked unhelpful"})
 	for _, row := range rows {
-		rate := "-"
-		if row.ErrorRate != nil {
-			rate = percent(*row.ErrorRate)
-		}
 		t.AppendRow(table.Row{
 			cmp.Or(row.Tool, "Unknown"), groupDigits(int64(row.Calls)), groupDigits(int64(row.Results)),
-			groupDigits(int64(row.KnownOutcomes)), groupDigits(int64(row.Errors)), rate, groupDigits(int64(row.MarkedUnhelpful)),
+			groupDigits(int64(row.KnownOutcomes)), groupDigits(int64(row.Errors)), optionalPercent(row.ErrorRate), groupDigits(int64(row.MarkedUnhelpful)),
 		})
 	}
 	return t.Render()
@@ -228,7 +224,10 @@ func reasoningTable(rows []usage.ReasoningTotals) string {
 	if len(rows) == 0 {
 		return "No requests in this period."
 	}
-	t := newReportTable(2, table.Row{"Model", "Effort", "Requests", "Cost", "Cost/request"})
+	t := newReportTable(2, table.Row{
+		"Model", "Effort", "Requests", "Cost", "Cost/request",
+		"Measured\nrequests", "Reasoning\ntokens", "Share of\nmeasured output",
+	})
 	for _, row := range rows {
 		effort := string(row.Effort)
 		switch effort {
@@ -239,6 +238,7 @@ func reasoningTable(rows []usage.ReasoningTotals) string {
 		}
 		t.AppendRow(table.Row{
 			row.Model, effort, groupDigits(int64(row.Requests)), "$" + dollars(row.Cost), "$" + dollars(row.CostPerRequest),
+			groupDigits(int64(row.MeasuredRequests)), tokenCount(row.ReasoningTokens), optionalPercent(row.ReasoningShare),
 		})
 	}
 	return t.Render()
@@ -398,6 +398,13 @@ func groupInteger(digits string) string {
 		b.WriteRune(d)
 	}
 	return sign + b.String()
+}
+
+func optionalPercent(bps *usage.BasisPoints) string {
+	if bps == nil {
+		return "-"
+	}
+	return percent(*bps)
 }
 
 // percent writes basis points as a percentage to one decimal place, rounded

@@ -27,13 +27,50 @@ func efforts(requests []usage.Request) []usage.Effort {
 }
 
 func TestReportReasoningByEffortInPeriod(t *testing.T) {
-	sessions := singleSession([]string{autoHigh, assistantLarge1, harnessCallSmall1, assistantLarge2, assistantMedium1})
+	const measured = `{"type":"message","timestamp":"2026-11-02T10:01:20Z","message":{"role":"assistant","provider":"acme","model":"large-1","usage":{"output":12,"reasoningTokens":8,"cost":{"total":0.0073125}}}}`
+	sessions := singleSession([]string{autoHigh, assistantLarge1, harnessCallSmall1, measured, assistantMedium1})
 	period := usage.Period{From: nov2At("10:01:20.000"), To: nov2At("10:02:05.000")}
 	got, err := omp.Report(sessions, period)
 	assert.NoError(t, err)
 	assert.Equal(t, []usage.ReasoningTotals{
-		{Model: "acme/large-1", Effort: "high", Requests: 1, Cost: 7_312_500, CostPerRequest: 7_312_500},
+		{
+			Model: "acme/large-1", Effort: "high", Requests: 1, Cost: 7_312_500, CostPerRequest: 7_312_500,
+			MeasuredRequests: 1, ReasoningTokens: new(int64(8)), ReasoningShare: new(usage.BasisPoints(6667)),
+		},
 	}, got.Reasoning)
+}
+
+func TestReadSessionsReasoningTokens(t *testing.T) {
+	cases := []struct {
+		name, field string
+		want        *int64
+	}{
+		{"measured", `,"reasoningTokens":3`, new(int64(3))},
+		{"all output", `,"reasoningTokens":8`, new(int64(8))},
+		{"explicit zero", `,"reasoningTokens":0`, new(int64(0))},
+		{"missing", "", nil},
+		{"null", `,"reasoningTokens":null`, nil},
+		{"negative", `,"reasoningTokens":-1`, nil},
+		{"fraction", `,"reasoningTokens":1.5`, nil},
+		{"quoted number", `,"reasoningTokens":"3"`, nil},
+		{"wrong shape", `,"reasoningTokens":{"tokens":3}`, nil},
+		{"overflow", `,"reasoningTokens":9223372036854775808`, nil},
+		{"above output", `,"reasoningTokens":9`, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// A malformed count must not discard either request or its cost.
+			tokens := `{"output":8` + tc.field + `,"cost":{"total":0.001}}`
+			reply := `{"type":"message","timestamp":"2026-11-02T10:00:30Z","message":{"role":"assistant","provider":"acme","model":"a","stopReason":"error","content":[{"type":"thinking","thinking":"private"}],"usage":` + tokens + `}}`
+			call := `{"type":"model_usage","timestamp":"2026-11-02T10:00:31Z","purpose":"title","provider":"acme","model":"b","usage":` + tokens + `}`
+			got, err := omp.ReadSessions(singleSession([]string{reply, call}), usage.Period{})
+			assert.NoError(t, err)
+			assert.Equal(t, []usage.Request{
+				{SessionID: "s1", Model: "acme/a", FirstAssistant: true, EndReason: usage.FailedReason, Output: 8, ReasoningTokens: tc.want, Cost: 1_000_000},
+				{SessionID: "s1", Model: "acme/b", Purpose: "title", Output: 8, ReasoningTokens: tc.want, Cost: 1_000_000},
+			}, got.Requests)
+		})
+	}
 }
 
 func TestReadSessionsReasoningEffort(t *testing.T) {

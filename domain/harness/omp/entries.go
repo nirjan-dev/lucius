@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"math"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -342,14 +343,15 @@ func (c compactionEntry) compaction() usage.Compaction {
 // calls share; they only differ in where those fields sit in the line.
 func toRequest(sessionID, entryID, provider, model string, u entryUsage) usage.Request {
 	return usage.Request{
-		SessionID:  sessionID,
-		EntryID:    entryID,
-		Model:      provider + "/" + model,
-		Input:      u.Input,
-		Output:     u.Output,
-		CacheRead:  u.CacheRead,
-		CacheWrite: u.CacheWrite,
-		Cost:       usage.NanoUSD(math.Round(u.Cost.Total * 1e9)),
+		SessionID:       sessionID,
+		EntryID:         entryID,
+		Model:           provider + "/" + model,
+		Input:           u.Input,
+		Output:          u.Output,
+		ReasoningTokens: u.ReasoningTokens.within(u.Output),
+		CacheRead:       u.CacheRead,
+		CacheWrite:      u.CacheWrite,
+		Cost:            usage.NanoUSD(math.Round(u.Cost.Total * 1e9)),
 	}
 }
 
@@ -373,13 +375,33 @@ func (s *contextSnapshot) composition() *usage.Composition {
 	}
 }
 
+// A malformed optional count must not discard the rest of the request.
+type reasoningCount struct {
+	value int64
+	known bool
+}
+
+func (c *reasoningCount) UnmarshalJSON(data []byte) error {
+	n, err := strconv.ParseInt(string(data), 10, 64)
+	*c = reasoningCount{value: n, known: err == nil && n >= 0}
+	return nil
+}
+
+func (c reasoningCount) within(output int64) *int64 {
+	if !c.known || c.value > output {
+		return nil
+	}
+	return new(c.value)
+}
+
 // entryUsage is a request's tokens and cost, as omp writes them.
 type entryUsage struct {
-	Input      int64
-	Output     int64
-	CacheRead  int64
-	CacheWrite int64
-	Cost       struct {
+	Input           int64
+	Output          int64
+	ReasoningTokens reasoningCount
+	CacheRead       int64
+	CacheWrite      int64
+	Cost            struct {
 		Total float64 // USD, as omp priced the request
 	}
 }

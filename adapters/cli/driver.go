@@ -71,11 +71,14 @@ type reportJSON struct {
 }
 
 type reasoningJSON struct {
-	Model          string      `json:"model"`
-	Effort         string      `json:"effort"` // null for harness calls decodes as empty
-	Requests       int         `json:"requests"`
-	Cost           json.Number `json:"cost_usd"`
-	CostPerRequest json.Number `json:"cost_per_request_usd"`
+	Model            string      `json:"model"`
+	Effort           string      `json:"effort"` // null for harness calls decodes as empty
+	Requests         int         `json:"requests"`
+	Cost             json.Number `json:"cost_usd"`
+	CostPerRequest   json.Number `json:"cost_per_request_usd"`
+	MeasuredRequests int         `json:"measured_requests"`
+	ReasoningTokens  *int64      `json:"reasoning_tokens"`
+	ReasoningShare   *int64      `json:"reasoning_share_bps"`
 }
 
 type toolJSON struct {
@@ -364,6 +367,9 @@ func (d Driver) report(flags ...string) (usage.Report, error) {
 		report.Reasoning[i] = usage.ReasoningTotals{
 			Model: row.Model, Effort: usage.Effort(row.Effort), Requests: row.Requests,
 			Cost: cost, CostPerRequest: mean,
+			MeasuredRequests: row.MeasuredRequests,
+			ReasoningTokens:  row.ReasoningTokens,
+			ReasoningShare:   (*usage.BasisPoints)(row.ReasoningShare),
 		}
 	}
 	report.SessionGroups.ByKind, err = decodeSessionGroups("by_kind", out.SessionGroups.ByKind)

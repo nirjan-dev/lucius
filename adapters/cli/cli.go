@@ -90,11 +90,14 @@ type requestEndReasonOutput struct {
 }
 
 type reasoningOutput struct {
-	Model          string      `json:"model"`
-	Effort         *string     `json:"effort"`
-	Requests       int         `json:"requests"`
-	Cost           json.Number `json:"cost_usd"`
-	CostPerRequest json.Number `json:"cost_per_request_usd"`
+	Model            string      `json:"model"`
+	Effort           *string     `json:"effort"`
+	Requests         int         `json:"requests"`
+	Cost             json.Number `json:"cost_usd"`
+	CostPerRequest   json.Number `json:"cost_per_request_usd"`
+	MeasuredRequests int         `json:"measured_requests"`
+	ReasoningTokens  *int64      `json:"reasoning_tokens"`
+	ReasoningShare   *int64      `json:"reasoning_share_bps"`
 }
 
 type sessionGroupsOutput struct {
@@ -258,8 +261,11 @@ func newReportOutput(r usage.Report) reportOutput {
 	for i, row := range r.Reasoning {
 		out.Reasoning[i] = reasoningOutput{
 			Model: row.Model, Requests: row.Requests,
-			Cost:           json.Number(dollars(row.Cost)),
-			CostPerRequest: json.Number(dollars(row.CostPerRequest)),
+			Cost:             json.Number(dollars(row.Cost)),
+			CostPerRequest:   json.Number(dollars(row.CostPerRequest)),
+			MeasuredRequests: row.MeasuredRequests,
+			ReasoningTokens:  row.ReasoningTokens,
+			ReasoningShare:   (*int64)(row.ReasoningShare),
 		}
 		if row.Effort != "" {
 			out.Reasoning[i].Effort = new(string(row.Effort))

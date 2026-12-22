@@ -61,11 +61,14 @@ type RequestEndReasonTotals struct {
 // ReasoningTotals groups a model's requests by recorded reasoning effort.
 // Unknown means the level was not recorded; empty identifies harness calls.
 type ReasoningTotals struct {
-	Model          string
-	Effort         Effort
-	Requests       int
-	Cost           NanoUSD
-	CostPerRequest NanoUSD
+	Model            string
+	Effort           Effort
+	Requests         int
+	Cost             NanoUSD
+	CostPerRequest   NanoUSD
+	MeasuredRequests int
+	ReasoningTokens  *int64       // nil when no request reported a count
+	ReasoningShare   *BasisPoints // of measured requests' output; nil if no such output
 }
 
 // Report is what a user learns from Lucius, whichever way it is delivered.

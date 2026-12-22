@@ -16,8 +16,11 @@ func ReasoningOf(requests []Request) []ReasoningTotals {
 		effort Effort
 	}
 	type totals struct {
-		requests int
-		cost     NanoUSD
+		requests       int
+		cost           NanoUSD
+		measured       int
+		reasoning      int64
+		measuredOutput int64
 	}
 	groups := make(map[key]totals)
 	for i := range requests {
@@ -29,6 +32,11 @@ func ReasoningOf(requests []Request) []ReasoningTotals {
 		group := groups[k]
 		group.requests++
 		group.cost += r.Cost
+		if r.ReasoningTokens != nil {
+			group.measured++
+			group.reasoning += *r.ReasoningTokens
+			group.measuredOutput += r.Output
+		}
 		groups[k] = group
 	}
 
@@ -39,10 +47,17 @@ func ReasoningOf(requests []Request) []ReasoningTotals {
 		if group.cost%n*2 >= n {
 			mean++
 		}
-		rows = append(rows, ReasoningTotals{
+		row := ReasoningTotals{
 			Model: k.model, Effort: k.effort, Requests: group.requests,
-			Cost: group.cost, CostPerRequest: mean,
-		})
+			Cost: group.cost, CostPerRequest: mean, MeasuredRequests: group.measured,
+		}
+		if group.measured > 0 {
+			row.ReasoningTokens = new(group.reasoning)
+		}
+		if group.measuredOutput > 0 {
+			row.ReasoningShare = new(basisPoints(group.reasoning, group.measuredOutput))
+		}
+		rows = append(rows, row)
 	}
 	slices.SortFunc(rows, func(a, b ReasoningTotals) int {
 		if a.Model != b.Model {
