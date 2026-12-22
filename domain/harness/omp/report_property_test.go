@@ -59,11 +59,14 @@ func TestPropertySplittingIntoFilesPreservesAggregateUsage(t *testing.T) {
 		if !reflect.DeepEqual(one.HarnessCalls, split.HarnessCalls) {
 			t.Fatalf("splitting changed harness calls\none file: %+v\nsplit:    %+v", one.HarnessCalls, split.HarnessCalls)
 		}
+		if !reflect.DeepEqual(one.Tools, split.Tools) {
+			t.Fatalf("splitting changed tools\none file: %+v\nsplit:    %+v", one.Tools, split.Tools)
+		}
 	})
 }
 
-// Lines that are not requests, an unfinished last line and files that are
-// not sessions never change the report.
+// Ignored lines, an unfinished last line and files that are not sessions
+// never change the report.
 func TestPropertyNoiseChangesNothing(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		ls := lines(requestLinesGen().Draw(t, "requests"))

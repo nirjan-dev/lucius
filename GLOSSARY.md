@@ -58,7 +58,7 @@ The prompt tokens of a **Session**'s first **Request** that is not a **Harness c
 The largest prompt token count among a **Session**'s **Requests** in the report period, excluding **Harness calls**.
 
 **Tool call**:
-One use of a tool by the model inside a **Session**, with whether it failed and how much output it returned.
+One tool invocation requested by the model inside a **Session**. A **Request** can make several tool calls, and each counts even if no result comes back.
 _Avoid_: tool use, function call, action
 
 **Skill load**:

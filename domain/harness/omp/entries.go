@@ -44,9 +44,35 @@ type assistantReply struct {
 		Provider        string
 		Model           string
 		StopReason      stopReason
+		Content         assistantContent
 		Usage           entryUsage
 		ContextSnapshot *contextSnapshot // nil on aborted and failed replies
 	}
+}
+
+// Preserve block positions, not message text or arguments. A reply with
+// non-array content still contributes its request and usage.
+type assistantContent []assistantBlock
+
+func (c *assistantContent) UnmarshalJSON(data []byte) error {
+	if data[0] != '[' {
+		return nil
+	}
+	return json.Unmarshal(data, (*[]assistantBlock)(c))
+}
+
+type assistantBlock struct {
+	isToolCall bool
+	id, name   string
+}
+
+func (b *assistantBlock) UnmarshalJSON(data []byte) error {
+	var block struct{ Type, ID, Name string }
+	if err := json.Unmarshal(data, &block); err != nil || block.Type != "toolCall" {
+		return nil // An unrelated or malformed block cannot hide its neighbours.
+	}
+	*b = assistantBlock{isToolCall: true, id: block.ID, name: block.Name}
+	return nil
 }
 
 // Keep only the end reason, never an arbitrary label. A malformed stop reason
@@ -186,6 +212,20 @@ func (r assistantReply) request(sessionID string, position assistantPosition) us
 	request.FirstAfterUserPrompt = position.firstAfterUserPrompt
 	request.Composition = r.Message.ContextSnapshot.composition()
 	return request
+}
+
+// appendToolCalls keeps each declaration, even if its ID is missing or reused.
+func (r *assistantReply) appendToolCalls(calls []usage.ToolCall, sessionID string, at time.Time) []usage.ToolCall {
+	for i, block := range r.Message.Content {
+		if !block.isToolCall {
+			continue
+		}
+		calls = append(calls, usage.ToolCall{
+			SessionID: sessionID, RequestEntryID: r.ID, BlockIndex: i,
+			ID: block.id, Name: block.name, CalledAt: at.UTC(),
+		})
+	}
+	return calls
 }
 
 // request is the harness call in domain terms, with its purpose.

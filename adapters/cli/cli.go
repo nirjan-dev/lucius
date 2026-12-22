@@ -65,9 +65,15 @@ type reportOutput struct {
 	Period            periodOutput             `json:"period"`
 	Context           contextOutput            `json:"context"`
 	HarnessCalls      []harnessCallOutput      `json:"harness_calls"`
+	Tools             []toolOutput             `json:"tools"`
 	RequestEndReasons []requestEndReasonOutput `json:"request_end_reasons"`
 	SessionGroups     sessionGroupsOutput      `json:"session_groups"`
 	Sessions          []sessionOutput          `json:"sessions"`
+}
+
+type toolOutput struct {
+	Tool  string `json:"tool"`
+	Calls int    `json:"calls"`
 }
 
 type requestEndReasonOutput struct {
@@ -190,6 +196,7 @@ func newReportOutput(r usage.Report) reportOutput {
 		Period:            periodOutput{From: r.Period.From, To: r.Period.To},
 		Context:           newContextOutput(r.Context),
 		HarnessCalls:      make([]harnessCallOutput, len(r.HarnessCalls)),
+		Tools:             make([]toolOutput, len(r.Tools)),
 		RequestEndReasons: make([]requestEndReasonOutput, len(r.RequestEndReasons)),
 		SessionGroups: sessionGroupsOutput{
 			ByKind:    newSessionGroupOutputs(r.SessionGroups.ByKind),
@@ -213,6 +220,9 @@ func newReportOutput(r usage.Report) reportOutput {
 	}
 	for i, c := range r.HarnessCalls {
 		out.HarnessCalls[i] = newHarnessCallOutput(c)
+	}
+	for i, row := range r.Tools {
+		out.Tools[i] = toolOutput{Tool: row.Tool, Calls: row.Calls}
 	}
 	for i, row := range r.RequestEndReasons {
 		out.RequestEndReasons[i] = requestEndReasonOutput{

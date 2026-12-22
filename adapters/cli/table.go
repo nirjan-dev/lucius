@@ -38,6 +38,9 @@ func writeTable(w io.Writer, r usage.Report) error {
 		"HARNESS CALLS",
 		harnessCallsTable(r.HarnessCalls),
 		"",
+		"TOOLS",
+		toolsTable(r.Tools),
+		"",
 		"HOW ASSISTANT REQUESTS ENDED",
 		requestEndReasonsTable(r.RequestEndReasons),
 		"",
@@ -170,6 +173,17 @@ func harnessCallsTable(calls []usage.HarnessCallTotals) string {
 
 func harnessCallRow(category, purpose string, requests int, promptTokens int64, cost usage.NanoUSD) table.Row {
 	return table.Row{category, purpose, groupDigits(int64(requests)), groupDigits(promptTokens), "$" + dollars(cost)}
+}
+
+func toolsTable(rows []usage.ToolTotals) string {
+	if len(rows) == 0 {
+		return "No tool calls in this period."
+	}
+	t := newReportTable(1, table.Row{"Tool", "Calls"})
+	for _, row := range rows {
+		t.AppendRow(table.Row{cmp.Or(row.Tool, "Unknown"), groupDigits(int64(row.Calls))})
+	}
+	return t.Render()
 }
 
 func requestEndReasonsTable(rows []usage.RequestEndReasonTotals) string {

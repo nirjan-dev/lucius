@@ -27,6 +27,12 @@ type ModelTotals struct {
 	CacheHitRate BasisPoints
 }
 
+// ToolTotals counts calls to one tool across all sessions in the period.
+type ToolTotals struct {
+	Tool  string
+	Calls int
+}
+
 // RequestEndReason describes why a request ended, not whether its task succeeded.
 type RequestEndReason string
 
@@ -53,6 +59,7 @@ type Report struct {
 	Period            Period
 	Context           ContextTotals
 	HarnessCalls      []HarnessCallTotals
+	Tools             []ToolTotals
 	RequestEndReasons []RequestEndReasonTotals
 	SessionGroups     SessionGroups
 	Sessions          []SessionTotals

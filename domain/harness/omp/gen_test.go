@@ -25,41 +25,51 @@ var (
 	genPurposes = []string{"title", "recap", "composer-prediction", "web-search"}
 )
 
-// requestLineGen generates an assistant message or a harness call (model_usage),
+// drawRequest generates an assistant message or a harness call (model_usage),
 // with token counts up to 10,000 and a cost of up to $0.1 at nano-dollar
 // precision, written the way omp writes it: a decimal number of dollars.
-func requestLineGen() *rapid.Generator[genRequest] {
-	return rapid.Custom(func(t *rapid.T) genRequest {
-		model := rapid.SampledFrom(genModels).Draw(t, "model")
-		in := rapid.Int64Range(0, 10_000).Draw(t, "input")
-		out := rapid.Int64Range(0, 10_000).Draw(t, "output")
-		cacheRead := rapid.Int64Range(0, 10_000).Draw(t, "cacheRead")
-		cacheWrite := rapid.Int64Range(0, 10_000).Draw(t, "cacheWrite")
-		cost := rapid.Int64Range(0, 100_000_000).Draw(t, "cost (nano-dollars)")
+func drawRequest(t *rapid.T, i int) genRequest {
+	model := rapid.SampledFrom(genModels).Draw(t, "model")
+	in := rapid.Int64Range(0, 10_000).Draw(t, "input")
+	out := rapid.Int64Range(0, 10_000).Draw(t, "output")
+	cacheRead := rapid.Int64Range(0, 10_000).Draw(t, "cacheRead")
+	cacheWrite := rapid.Int64Range(0, 10_000).Draw(t, "cacheWrite")
+	cost := rapid.Int64Range(0, 100_000_000).Draw(t, "cost (nano-dollars)")
 
-		usageJSON := fmt.Sprintf(`{"input":%d,"output":%d,"cacheRead":%d,"cacheWrite":%d,"cost":{"total":%d.%09d}}`,
-			in, out, cacheRead, cacheWrite, cost/1_000_000_000, cost%1_000_000_000)
+	usageJSON := fmt.Sprintf(`{"input":%d,"output":%d,"cacheRead":%d,"cacheWrite":%d,"cost":{"total":%d.%09d}}`,
+		in, out, cacheRead, cacheWrite, cost/1_000_000_000, cost%1_000_000_000)
 
-		var line string
-		if rapid.Bool().Draw(t, "harness call") {
-			purpose := rapid.SampledFrom(genPurposes).Draw(t, "purpose")
-			line = fmt.Sprintf(`{"type":"model_usage","id":"g1","timestamp":"2026-11-02T10:00:30.000Z","purpose":%q,"provider":"acme","model":%q,"usage":%s,"completion":{"reply":"A generated reply."}}`,
-				purpose, model, usageJSON)
-		} else {
-			line = fmt.Sprintf(`{"type":"message","id":"g1","timestamp":"2026-11-02T10:00:30.000Z","message":{"role":"assistant","content":[{"type":"text","text":"A generated reply."}],"provider":"acme","model":%q,"usage":%s}}`,
-				model, usageJSON)
+	var line string
+	if rapid.Bool().Draw(t, "harness call") {
+		purpose := rapid.SampledFrom(genPurposes).Draw(t, "purpose")
+		line = fmt.Sprintf(`{"type":"model_usage","id":"g%d","timestamp":"2026-11-02T10:00:30.000Z","purpose":%q,"provider":"acme","model":%q,"usage":%s,"completion":{"reply":"A generated reply."}}`,
+			i, purpose, model, usageJSON)
+	} else {
+		content := `{"type":"text","text":"A generated reply."}`
+		if rapid.Bool().Draw(t, "tool call") {
+			name := rapid.SampledFrom([]string{"read", "grep", "task"}).Draw(t, "tool")
+			content = fmt.Sprintf(`{"type":"toolCall","id":"call_%d","name":%q}`, i, name)
 		}
+		line = fmt.Sprintf(`{"type":"message","id":"g%d","timestamp":"2026-11-02T10:00:30.000Z","message":{"role":"assistant","content":[%s],"provider":"acme","model":%q,"usage":%s}}`,
+			i, content, model, usageJSON)
+	}
 
-		return genRequest{line: line, want: usage.Request{
-			Model: "acme/" + model, Input: in, Output: out, CacheRead: cacheRead, CacheWrite: cacheWrite,
-			Cost: usage.NanoUSD(cost),
-		}}
-	})
+	return genRequest{line: line, want: usage.Request{
+		Model: "acme/" + model, Input: in, Output: out, CacheRead: cacheRead, CacheWrite: cacheWrite,
+		Cost: usage.NanoUSD(cost),
+	}}
 }
 
 // requestLinesGen generates up to 30 request lines, including none.
 func requestLinesGen() *rapid.Generator[[]genRequest] {
-	return rapid.SliceOfN(requestLineGen(), 0, 30)
+	return rapid.Custom(func(t *rapid.T) []genRequest {
+		n := rapid.IntRange(0, 30).Draw(t, "request count")
+		rs := make([]genRequest, n)
+		for i := range rs {
+			rs[i] = drawRequest(t, i+1)
+		}
+		return rs
+	})
 }
 
 // lines returns the omp lines of generated requests, in order.
@@ -80,12 +90,11 @@ func requests(rs []genRequest) []usage.Request {
 	return out
 }
 
-// noiseLineGen generates a complete line that is not a request: the other
-// entry types omp writes, a malformed line, a cut-off line and a line longer
-// than bufio.Scanner's limit.
+// noiseLineGen generates ignored lines, not timed tool records that may
+// belong to a real call.
 func noiseLineGen() *rapid.Generator[string] {
 	return rapid.SampledFrom([]string{
-		title, modelChg, thinking, user, toolUse, result,
+		title, modelChg, thinking, user, untimedToolStart, result,
 		notJSON, truncated, longToolResult(bufio.MaxScanTokenSize + 1),
 	})
 }
@@ -109,7 +118,7 @@ func insertNoise(t *rapid.T, ls []string) []string {
 func unfinishedLineGen() *rapid.Generator[string] {
 	return rapid.OneOf(
 		rapid.Just(truncated),
-		rapid.Map(requestLineGen(), func(r genRequest) string { return r.line }),
+		rapid.Custom(func(t *rapid.T) string { return drawRequest(t, 0).line }),
 	)
 }
 

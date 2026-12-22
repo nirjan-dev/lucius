@@ -22,7 +22,7 @@ const emptySessionGroupsJSON = `"session_groups":{"by_kind":[],"by_agent":[],"by
 
 // emptyModelsCLIOutput is what report prints when the built report has no
 // models and covers all time.
-const emptyModelsCLIOutput = `{"models":[],"period":{"from":null,"to":null},` + emptyContextJSON + `,"harness_calls":[],"request_end_reasons":[],` + emptySessionGroupsJSON + `,"sessions":[]}` + "\n"
+const emptyModelsCLIOutput = `{"models":[],"period":{"from":null,"to":null},` + emptyContextJSON + `,"harness_calls":[],"tools":[],"request_end_reasons":[],` + emptySessionGroupsJSON + `,"sessions":[]}` + "\n"
 
 func TestReport(t *testing.T) {
 	dir := t.TempDir()
@@ -157,7 +157,7 @@ func TestReportPrintsTheBuiltReport(t *testing.T) {
 	assert.NoError(t, err)
 
 	assert.Equal(t,
-		`{"models":[{"model":"acme/large-1","requests":1,"input_tokens":1000,"output_tokens":0,"cache_read_tokens":0,"cache_write_tokens":0,"total_tokens":1000,"cost_usd":0.09965,"cache_hit_rate_bps":5679}],"period":{"from":null,"to":null},`+emptyContextJSON+`,"harness_calls":[],"request_end_reasons":[],`+emptySessionGroupsJSON+`,"sessions":[]}`+"\n",
+		`{"models":[{"model":"acme/large-1","requests":1,"input_tokens":1000,"output_tokens":0,"cache_read_tokens":0,"cache_write_tokens":0,"total_tokens":1000,"cost_usd":0.09965,"cache_hit_rate_bps":5679}],"period":{"from":null,"to":null},`+emptyContextJSON+`,"harness_calls":[],"tools":[],"request_end_reasons":[],`+emptySessionGroupsJSON+`,"sessions":[]}`+"\n",
 		out.String())
 }
 
@@ -188,6 +188,18 @@ func TestReportPrintsHarnessCalls(t *testing.T) {
 		`{"category":"unknown","requests":1,"prompt_tokens":40,"cost_usd":0,"purposes":[` +
 		`{"purpose":"(missing)","requests":1,"prompt_tokens":40,"cost_usd":0}]}]`
 	assert.Contains(t, out.String(), want)
+}
+
+func TestReportPrintsTools(t *testing.T) {
+	stub := &StubReportBuilder{Report: usage.Report{Tools: []usage.ToolTotals{
+		{Tool: "read", Calls: 3},
+		{Tool: "", Calls: 1},
+	}}}
+	var out bytes.Buffer
+	app := cli.App{Out: &out, BuildReport: stub.BuildReport}
+
+	assert.NoError(t, app.Run([]string{"report", "--local", t.TempDir()}))
+	assert.Contains(t, out.String(), `"tools":[{"tool":"read","calls":3},{"tool":"","calls":1}]`)
 }
 
 func TestReportPrintsRequestEndReasons(t *testing.T) {
@@ -381,6 +393,10 @@ func TestReportPrintsATable(t *testing.T) {
 						},
 					},
 				},
+				Tools: []usage.ToolTotals{
+					{Tool: "read", Calls: 1234},
+					{Tool: "", Calls: 1},
+				},
 				RequestEndReasons: []usage.RequestEndReasonTotals{
 					{Model: "acme/large-1", Reason: usage.FinishedReason, Requests: 1234, Share: 6170},
 					{Model: "acme/large-1", Reason: usage.RequestedToolsReason, Requests: 500, Share: 2500},
@@ -469,6 +485,12 @@ HARNESS CALLS
  tool     │ web-search │        1 │        50,000 │      $0.0048
           │ Total      │        1 │        50,000 │      $0.0048
 
+TOOLS
+ Tool    │ Calls
+─────────┼───────
+ read    │ 1,234
+ Unknown │     1
+
 HOW ASSISTANT REQUESTS ENDED
  Model        │ How it ended        │ Requests │ Share
 ──────────────┼─────────────────────┼──────────┼───────
@@ -542,6 +564,9 @@ Compactions: 0
 
 HARNESS CALLS
 No harness calls in this period.
+
+TOOLS
+No tool calls in this period.
 
 HOW ASSISTANT REQUESTS ENDED
 No assistant requests in this period.

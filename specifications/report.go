@@ -23,24 +23,26 @@ func ReportSpecification(t *testing.T, lucius Lucius) {
 	err := lucius.Ship(happyPathSessions(t))
 	assert.NoError(t, err)
 
-	// With no period, the report counts every request.
+	// With no period, the report counts every request and tool call.
 	report, err := lucius.Report()
 	assert.NoError(t, err)
 	assert.Equal(t, everyRequest, report.Models)
 	assertPeriodHasNoStartOrEnd(t, report.Period)
 	assert.Equal(t, everyRequestContext, report.Context)
 	assert.Equal(t, everyHarnessCall, report.HarnessCalls)
+	assert.Equal(t, everyTool, report.Tools)
 	assert.Equal(t, everyRequestEndReason, report.RequestEndReasons)
 	assert.Equal(t, everySessionGroup, report.SessionGroups)
 	assertSessions(t, everySession, report.Sessions)
 
-	// For the last hour, the report counts only the blog session's requests.
+	// Only the blog session made requests and tool calls in the last hour.
 	report, err = lucius.ReportForTheLast(time.Hour)
 	assert.NoError(t, err)
 	assert.Equal(t, blogRequestsOnly, report.Models)
 	assertPeriodStartsAgoAndEndsNow(t, time.Hour, report.Period)
 	assert.Equal(t, blogRequestsOnlyContext, report.Context)
 	assert.Equal(t, blogHarnessCallsOnly, report.HarnessCalls)
+	assert.Equal(t, blogToolsOnly, report.Tools)
 	assert.Equal(t, blogRequestEndReasonsOnly, report.RequestEndReasons)
 	assert.Equal(t, blogSessionGroupsOnly, report.SessionGroups)
 	assertSessions(t, blogSessionOnly, report.Sessions)

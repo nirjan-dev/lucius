@@ -120,18 +120,25 @@ const (
 	assistantBadTimestamp = `{"type":"message","id":"q2","parentId":"q1","timestamp":"yesterday","message":{"role":"assistant","provider":"acme","model":"medium-1","usage":{"input":700,"output":150,"cacheRead":2000,"cacheWrite":300,"cost":{"total":0.00405}}}}`
 )
 
-// Lines that are not Requests and should be skipped.
+// Untimed lines never contribute requests or tool calls.
 const (
-	title    = `{"type":"title","v":1,"title":"Add price filter","source":"auto","updatedAt":"2026-11-02T10:00:31.000Z","pad":"   "}`
-	modelChg = `{"type":"model_change","id":"e1","parentId":null,"model":"acme/large-1"}`
-	thinking = `{"type":"thinking_level_change","id":"e2","parentId":"e1","thinkingLevel":"medium","configured":"medium"}`
-	user     = `{"type":"message","id":"e3","parentId":"e2","message":{"role":"user","content":[{"type":"text","text":"Add a price filter."}]}}`
-	toolUse  = `{"type":"custom","id":"e5","parentId":"e4","customType":"tool_execution_start","data":{"toolCallId":"call_01","toolName":"read"}}`
-	result   = `{"type":"message","id":"e7","parentId":"e6","message":{"role":"toolResult","toolCallId":"call_01","toolName":"read","content":[{"type":"text","text":"export const price = 100;"}],"isError":false}}`
+	title            = `{"type":"title","v":1,"title":"Add price filter","source":"auto","updatedAt":"2026-11-02T10:00:31.000Z","pad":"   "}`
+	modelChg         = `{"type":"model_change","id":"e1","parentId":null,"model":"acme/large-1"}`
+	thinking         = `{"type":"thinking_level_change","id":"e2","parentId":"e1","thinkingLevel":"medium","configured":"medium"}`
+	user             = `{"type":"message","id":"e3","parentId":"e2","message":{"role":"user","content":[{"type":"text","text":"Add a price filter."}]}}`
+	untimedToolStart = `{"type":"custom","id":"e5","parentId":"e4","customType":"tool_execution_start","data":{"toolCallId":"call_01","toolName":"read"}}`
+	result           = `{"type":"message","id":"e7","parentId":"e6","message":{"role":"toolResult","toolCallId":"call_01","toolName":"read","content":[{"type":"text","text":"export const price = 100;"}],"isError":false}}`
 )
 
-// A user prompt and a tool result with their times, as omp writes them in
-// real sessions: same type as an assistant reply ("message"), other roles.
+// The request declaring a tool call and its execution records have
+// different times. Only the declaration counts as a call.
+const (
+	readReply = `{"type":"message","id":"e4","timestamp":"2026-11-02T10:00:30.000Z","message":{"role":"assistant","provider":"acme","model":"large-1","timestamp":1793613606000,"content":[{"type":"toolCall","id":"call_01","name":"read"}],"stopReason":"toolUse"}}`
+	readStart = `{"type":"custom","id":"e5","timestamp":"2026-11-02T10:00:31.000Z","customType":"tool_execution_start","data":{"toolCallId":"call_01","toolName":"read","startedAt":"2026-11-02T10:00:31.000Z"}}`
+)
+
+// A user prompt and a tool result have the same type as an assistant
+// reply ("message"), but different roles.
 const (
 	userAt   = `{"type":"message","id":"u1","parentId":"e2","timestamp":"2026-11-02T10:00:20.000Z","message":{"role":"user","content":[{"type":"text","text":"Add a price filter."}]}}`
 	resultAt = `{"type":"message","id":"u2","parentId":"e5","timestamp":"2026-11-02T10:00:40.000Z","message":{"role":"toolResult","toolCallId":"call_01","toolName":"read","content":[{"type":"text","text":"export const price = 100;"}],"isError":false}}`
