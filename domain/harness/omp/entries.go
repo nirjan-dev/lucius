@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"math"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -31,6 +32,20 @@ type sessionHeader struct {
 // sessionInit reads only the agent definition name from a session_init line.
 type sessionInit struct {
 	Agent string
+}
+
+// thinkingLevelChange records the selected level, even when configured is "auto".
+type thinkingLevelChange struct {
+	ThinkingLevel string
+}
+
+func (change thinkingLevelChange) effort() usage.Effort {
+	switch change.ThinkingLevel {
+	case "off", "minimal", "low", "medium", "high", "xhigh", "max", "persistent":
+		return usage.Effort(change.ThinkingLevel)
+	default:
+		return ""
+	}
 }
 
 // userPrompt needs only the role and timestamp already read from the envelope.
@@ -153,13 +168,14 @@ type compactionEntry struct {
 	TokensAfter  int64
 }
 
-func (sessionHeader) sessionEntry()   {}
-func (sessionInit) sessionEntry()     {}
-func (userPrompt) sessionEntry()      {}
-func (assistantReply) sessionEntry()  {}
-func (toolResultEntry) sessionEntry() {}
-func (harnessCall) sessionEntry()     {}
-func (compactionEntry) sessionEntry() {}
+func (sessionHeader) sessionEntry()       {}
+func (sessionInit) sessionEntry()         {}
+func (thinkingLevelChange) sessionEntry() {}
+func (userPrompt) sessionEntry()          {}
+func (assistantReply) sessionEntry()      {}
+func (toolResultEntry) sessionEntry()     {}
+func (harnessCall) sessionEntry()         {}
+func (compactionEntry) sessionEntry()     {}
 
 // envelope is the part of every line that says which kind it is and when
 // omp wrote it.
@@ -182,6 +198,12 @@ func decodeEntry(line []byte) (entry sessionEntry, at time.Time, ok bool) {
 		entry, ok = decodeAs[sessionHeader](line)
 	case e.Type == "session_init":
 		entry, ok = decodeAs[sessionInit](line)
+	case e.Type == "thinking_level_change":
+		entry, ok = decodeAs[thinkingLevelChange](line)
+		if !ok {
+			// A malformed change still ends the previous level.
+			return thinkingLevelChange{}, e.Timestamp, true
+		}
 	case e.Type == "message" && e.Message.Role == "user":
 		return userPrompt{}, e.Timestamp, true
 	case e.Type == "message" && e.Message.Role == "assistant":
@@ -241,8 +263,9 @@ type assistantPosition struct {
 }
 
 // request is the reply in domain terms, with its context composition.
-func (r assistantReply) request(sessionID string, position assistantPosition) usage.Request {
+func (r assistantReply) request(sessionID string, position assistantPosition, effort usage.Effort) usage.Request {
 	request := toRequest(sessionID, r.ID, r.Message.Provider, r.Message.Model, r.Message.Usage)
+	request.Effort = effort
 	request.EndReason = cmp.Or(r.Message.StopReason.endReason, usage.UnknownReason)
 	request.FirstAssistant = position.firstInSession
 	request.AfterContextBreak = position.afterContextBreak
@@ -320,14 +343,15 @@ func (c compactionEntry) compaction() usage.Compaction {
 // calls share; they only differ in where those fields sit in the line.
 func toRequest(sessionID, entryID, provider, model string, u entryUsage) usage.Request {
 	return usage.Request{
-		SessionID:  sessionID,
-		EntryID:    entryID,
-		Model:      provider + "/" + model,
-		Input:      u.Input,
-		Output:     u.Output,
-		CacheRead:  u.CacheRead,
-		CacheWrite: u.CacheWrite,
-		Cost:       usage.NanoUSD(math.Round(u.Cost.Total * 1e9)),
+		SessionID:       sessionID,
+		EntryID:         entryID,
+		Model:           provider + "/" + model,
+		Input:           u.Input,
+		Output:          u.Output,
+		ReasoningTokens: u.ReasoningTokens.within(u.Output),
+		CacheRead:       u.CacheRead,
+		CacheWrite:      u.CacheWrite,
+		Cost:            usage.NanoUSD(math.Round(u.Cost.Total * 1e9)),
 	}
 }
 
@@ -351,13 +375,33 @@ func (s *contextSnapshot) composition() *usage.Composition {
 	}
 }
 
+// A malformed optional count must not discard the rest of the request.
+type reasoningCount struct {
+	value int64
+	known bool
+}
+
+func (c *reasoningCount) UnmarshalJSON(data []byte) error {
+	n, err := strconv.ParseInt(string(data), 10, 64)
+	*c = reasoningCount{value: n, known: err == nil && n >= 0}
+	return nil
+}
+
+func (c reasoningCount) within(output int64) *int64 {
+	if !c.known || c.value > output {
+		return nil
+	}
+	return new(c.value)
+}
+
 // entryUsage is a request's tokens and cost, as omp writes them.
 type entryUsage struct {
-	Input      int64
-	Output     int64
-	CacheRead  int64
-	CacheWrite int64
-	Cost       struct {
+	Input           int64
+	Output          int64
+	ReasoningTokens reasoningCount
+	CacheRead       int64
+	CacheWrite      int64
+	Cost            struct {
 		Total float64 // USD, as omp priced the request
 	}
 }

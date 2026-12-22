@@ -32,6 +32,7 @@ func ReportSpecification(t *testing.T, lucius Lucius) {
 	assert.Equal(t, everyHarnessCall, report.HarnessCalls)
 	assert.Equal(t, everyTool, report.Tools)
 	assert.Equal(t, everyRequestEndReason, report.RequestEndReasons)
+	assert.Equal(t, everyReasoningEffort, report.Reasoning)
 	assert.Equal(t, everySessionGroup, report.SessionGroups)
 	assertSessions(t, everySession, report.Sessions)
 
@@ -44,6 +45,7 @@ func ReportSpecification(t *testing.T, lucius Lucius) {
 	assert.Equal(t, blogHarnessCallsOnly, report.HarnessCalls)
 	assert.Equal(t, blogToolsOnly, report.Tools)
 	assert.Equal(t, blogRequestEndReasonsOnly, report.RequestEndReasons)
+	assert.Equal(t, blogReasoningOnly, report.Reasoning)
 	assert.Equal(t, blogSessionGroupsOnly, report.SessionGroups)
 	assertSessions(t, blogSessionOnly, report.Sessions)
 }

@@ -38,6 +38,12 @@ _Avoid_: repo, workspace, folder
 One model call inside a **Session**, with its tokens, cost and **Context composition**.
 _Avoid_: turn, message, call
 
+**Reasoning effort**:
+The reasoning level the **Harness** recorded for a **Request**, not how much reasoning the model performed.
+
+**Reasoning tokens**:
+The output tokens a provider attributed to reasoning. A **Request** with no reported count is unmeasured, not necessarily zero.
+
 **Request end reason**:
 Why a **Request** ended, independently of whether the work it contributed to succeeded.
 

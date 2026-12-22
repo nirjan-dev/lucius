@@ -61,12 +61,24 @@ type reportJSON struct {
 	HarnessCalls      []harnessCallJSON      `json:"harness_calls"`
 	Tools             []toolJSON             `json:"tools"`
 	RequestEndReasons []requestEndReasonJSON `json:"request_end_reasons"`
+	Reasoning         []reasoningJSON        `json:"reasoning"`
 	SessionGroups     struct {
 		ByKind    []sessionGroupJSON `json:"by_kind"`
 		ByAgent   []sessionGroupJSON `json:"by_agent"`
 		ByProject []sessionGroupJSON `json:"by_project"`
 	} `json:"session_groups"`
 	Sessions []sessionJSON `json:"sessions"`
+}
+
+type reasoningJSON struct {
+	Model            string      `json:"model"`
+	Effort           string      `json:"effort"` // null for harness calls decodes as empty
+	Requests         int         `json:"requests"`
+	Cost             json.Number `json:"cost_usd"`
+	CostPerRequest   json.Number `json:"cost_per_request_usd"`
+	MeasuredRequests int         `json:"measured_requests"`
+	ReasoningTokens  *int64      `json:"reasoning_tokens"`
+	ReasoningShare   *int64      `json:"reasoning_share_bps"`
 }
 
 type toolJSON struct {
@@ -340,6 +352,24 @@ func (d Driver) report(flags ...string) (usage.Report, error) {
 			Reason:   usage.RequestEndReason(row.Reason),
 			Requests: row.Requests,
 			Share:    usage.BasisPoints(row.Share),
+		}
+	}
+	report.Reasoning = make([]usage.ReasoningTotals, len(out.Reasoning))
+	for i, row := range out.Reasoning {
+		cost, err := nanoUSD(row.Cost)
+		if err != nil {
+			return usage.Report{}, fmt.Errorf("decode lucius report: reasoning[%d] cost_usd: %w", i, err)
+		}
+		mean, err := nanoUSD(row.CostPerRequest)
+		if err != nil {
+			return usage.Report{}, fmt.Errorf("decode lucius report: reasoning[%d] cost_per_request_usd: %w", i, err)
+		}
+		report.Reasoning[i] = usage.ReasoningTotals{
+			Model: row.Model, Effort: usage.Effort(row.Effort), Requests: row.Requests,
+			Cost: cost, CostPerRequest: mean,
+			MeasuredRequests: row.MeasuredRequests,
+			ReasoningTokens:  row.ReasoningTokens,
+			ReasoningShare:   (*usage.BasisPoints)(row.ReasoningShare),
 		}
 	}
 	report.SessionGroups.ByKind, err = decodeSessionGroups("by_kind", out.SessionGroups.ByKind)

@@ -136,6 +136,39 @@ var blogRequestEndReasonsOnly = []usage.RequestEndReasonTotals{
 	{Model: "acme/large-1", Reason: "requested_tools", Requests: 1, Share: 10000},
 }
 
+// Shop keeps medium effort across a model change. Its interrupted request
+// still counts. Explore has no recorded effort; the titles and recap are
+// harness calls, not assistant requests with an unknown effort.
+// Shop's two measured large requests used 0 and 120 reasoning tokens
+// out of 200 and 300 output tokens. The other 250 output tokens have no split.
+var everyReasoningEffort = []usage.ReasoningTotals{
+	{
+		Model: "acme/large-1", Effort: "medium", Requests: 4, Cost: 49_650_000, CostPerRequest: 12_412_500,
+		MeasuredRequests: 2, ReasoningTokens: new(int64(120)), ReasoningShare: new(usage.BasisPoints(2400)),
+	},
+	{
+		Model: "acme/large-1", Effort: "high", Requests: 1, Cost: 50_000_000, CostPerRequest: 50_000_000,
+		MeasuredRequests: 1, ReasoningTokens: new(int64(400)), ReasoningShare: new(usage.BasisPoints(6667)),
+	},
+	{Model: "acme/medium-1", Effort: "medium", Requests: 1, Cost: 26_000_000, CostPerRequest: 26_000_000},
+	{Model: "acme/medium-1", Effort: "unknown", Requests: 2, Cost: 25_700_000, CostPerRequest: 12_850_000},
+	{
+		Model: "acme/small-1", Requests: 3, Cost: 4_800_000, CostPerRequest: 1_600_000,
+		MeasuredRequests: 2, ReasoningTokens: new(int64(30)), ReasoningShare: new(usage.BasisPoints(2500)),
+	},
+}
+
+var blogReasoningOnly = []usage.ReasoningTotals{
+	{
+		Model: "acme/large-1", Effort: "high", Requests: 1, Cost: 50_000_000, CostPerRequest: 50_000_000,
+		MeasuredRequests: 1, ReasoningTokens: new(int64(400)), ReasoningShare: new(usage.BasisPoints(6667)),
+	},
+	{
+		Model: "acme/small-1", Requests: 1, Cost: 600_000, CostPerRequest: 600_000,
+		MeasuredRequests: 1, ReasoningTokens: new(int64(0)), ReasoningShare: new(usage.BasisPoints(0)),
+	},
+}
+
 // Explore's work belongs to shop, but not to the main sessions' spend.
 var everySessionGroup = usage.SessionGroups{
 	ByKind: []usage.SessionGroupTotals{
