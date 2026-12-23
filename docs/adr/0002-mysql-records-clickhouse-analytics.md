@@ -4,6 +4,8 @@ status: accepted
 
 # MySQL for records and raw batches, ClickHouse for analytics
 
+This decision covers durable collection. The [first web release](0001-self-hosted-compose-stack.md) needs neither store.
+
 MySQL 8.4 holds everything that can't be regenerated: sources and their tokens, raw batches exactly as received, work items, experiments, findings, ratings, plans and config snapshots. ClickHouse holds the events derived from raw batches and is a rebuildable projection: any ClickHouse table can be dropped and replayed from MySQL. This replaces the earlier Postgres-only plan and reverses the 28 November decision to drop the ClickHouse comparison. Data volume alone doesn't justify ClickHouse. The split lets the owner practise running transactional and analytical stores together on a tool in daily use.
 
 ## Considered options

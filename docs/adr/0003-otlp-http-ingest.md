@@ -1,6 +1,6 @@
 # One ingest protocol: OTLP over HTTP with protobuf
 
-Every source sends OTLP/HTTP protobuf logs to one endpoint. The omp collector maps session entries to OTLP log records; Claude Code and Codex later send their native OTLP to the same endpoint. Ingest replies `200` with an `ExportLogsServiceResponse` only after the raw batch is committed to MySQL, and uses only 408, 429, 502, 503 and 504 for failures the sender should retry, because the OTLP specification requires this and native exporters drop data on any other status.
+When a source needs to ship data, it sends OTLP/HTTP protobuf logs to one endpoint. [Reading files in place](0001-self-hosted-compose-stack.md) needs no ingest endpoint. The omp collector maps session entries to OTLP log records; Claude Code and Codex later send their native OTLP to the same endpoint. Ingest replies `200` with an `ExportLogsServiceResponse` only after the raw batch is committed to MySQL, and uses only 408, 429, 502, 503 and 504 for failures the sender should retry, because the OTLP specification requires this and native exporters drop data on any other status.
 
 ## Considered options
 

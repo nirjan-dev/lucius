@@ -1,10 +1,12 @@
 # Lucius
 
-Lucius collects coding-agent sessions (omp first), answers questions about context use, models and effort per role, skills, errors and subscription plans, proposes config changes, and measures their effect. See the owner's planning notes for research and phase scope.
+Lucius is a self-hosted advisor for individuals using interactive or autonomous agent harnesses (omp first). Prioritise actionable findings, then an overview, then individual sessions as evidence.
+
+For planning or resuming work, read **Current plan** and **Release order** in the owner's planning ledger when available, then the active GitHub issue. Tracer bullet numbers are identifiers, not execution order. For deployment and web scope read ADRs [0001](docs/adr/0001-self-hosted-compose-stack.md) and [0008](docs/adr/0008-server-rendered-ui.md). The first web release uses existing Go analysis, not a new ingestion pipeline.
 
 ## Who writes what
 
-This is a learning project: optimise for what the owner learns that is **new**, and finish everything else fast. Split work by learning value, not by kind of code. The owner decides in both cases.
+Product needs and daily use determine what to build and when. Learning value guides technology, technique and who writes each part. Choose the simplest approach that serves the current product need; a learning topic alone does not schedule a feature. The owner decides in both cases.
 
 **Learning work: the owner writes it.** Concepts the owner hasn't practised in this project yet:
 
@@ -35,15 +37,17 @@ Before adding a package, read `docs/adr/0009-package-layout.md`: `adapters/` hol
 
 ## Data
 
-Real session data stays on the machines that produced it. Fixtures under `testdata/` are synthetic: written by hand or generated, never copied from a real transcript, prompt, path or account.
+Real sessions stay on the machines that produced them. Only the owner-run Lucius process on the sandbox host may read explicitly approved guest session directories in place, read-only. Work data requires permission. If this is infeasible, stop for a decision; no raw copies, mirrors or broader access. The owner runs host checks and deployments.
+
+Use synthetic data for access probes and fixtures under `testdata/`, never real transcripts, prompts, paths or accounts. For authorised real-data analysis, report aggregates privately to the owner. Use labelled synthetic examples in the repository, issues and pull requests, not personal measurements. Keep raw content out of logs, UI, issues and chat. Never open credential stores or `history.db`.
 
 ## Checks
 
-`mise run check` runs what CI runs. A change is done when it passes.
+`mise run check` runs what CI runs. A change is done when it passes. If unrelated Go files under `bin/` interfere with package discovery, use a temporary Go overlay providing a virtual `bin/go.mod` or a clean scratch worktree for committed checks. Leave the files in place.
 
 ## Publishing
 
-The owner commits on a `feat/*` branch in the sandbox; signing keys live only on their laptop laptop. To publish, hand over an mbox and a PR body for the owner to sign with `git am -S`, push and open as a draft PR, then verify and clean up: the steps are in the `signed-pr-handoff` skill.
+The owner commits on a `feat/*` branch in the sandbox; signing keys live only on the owner's laptop. To publish, hand over an mbox and a PR body for the owner to sign with `git am -S`, push and open as a draft PR, then verify and clean up: the steps are in the `signed-pr-handoff` skill.
 
 ## Agent skills
 
