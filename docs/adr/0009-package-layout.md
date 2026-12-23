@@ -1,6 +1,6 @@
 # Adapters are only the ways users drive Lucius; harness parsing is domain
 
-`adapters/` holds the delivery mechanisms users and clients drive Lucius through: the CLI, the ingest HTTP server and later the web UI. Each adapter package keeps its production code next to the acceptance-test driver for it, as in Learn Go with Tests. Reading a harness's session files is domain, not an adapter: what counts as a request, a helper call or a subagent link are domain rules. Stores (MySQL, ClickHouse, Redis, in-memory fakes) live under `storage/` and implement interfaces the domain declares where it uses them.
+`adapters/` holds the delivery mechanisms users and clients drive Lucius through: the CLI, the web UI and the future ingest HTTP server. Each adapter package keeps its production code next to the acceptance-test driver for it, as in Learn Go with Tests. Reading a harness's session files is domain, not an adapter: what counts as a request, a harness call or a subagent link are domain rules. Stores (MySQL, ClickHouse, Redis, in-memory fakes) live under `storage/` and implement interfaces the domain declares where it uses them.
 
 ```text
 adapters/cli/         flags, output formats, the CLI's JSON, its test driver

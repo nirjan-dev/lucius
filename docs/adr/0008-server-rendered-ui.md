@@ -1,6 +1,14 @@
 # Server-rendered web UI with html/template and Datastar
 
-The web UI is Go `html/template` with Datastar, embedded in the binary, with no single-page app or Node build. Phase 1 ships only `lucius report` (markdown); the web UI arrives with the advisor loop, which needs forms for experiments and ratings. Grafana is for operating the stack, not the product UI.
+Use Go `html/template` embedded in the binary. Add Datastar when an interaction needs it. No single-page app or Node build. Grafana is for operating the stack, not the product UI.
+
+## Release order (amended 23 December 2026)
+
+Bring the web UI forward. The original CLI-only phase delayed feedback until after the ingest pipeline. `lucius report` already provides JSON and table output; keep it as a way to check the numbers. A Markdown report is not a prerequisite.
+
+Start with one useful finding from one [approved local source](0001-self-hosted-compose-stack.md). Show what deserves attention, the evidence and its limitations, and what to investigate next. Say when the data is insufficient. An overview supports that decision; opening individual sessions is for investigation, not the starting screen.
+
+For daily use, combine approved sources by default, allow filtering by source and period, and show freshness per source. Distinguish unavailable or stale data from no activity. Let actual use determine the next comparisons, session details and experiments.
 
 ## Considered options
 

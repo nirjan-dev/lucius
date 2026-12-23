@@ -1,4 +1,4 @@
-# ClickHouse: replicated from day one, immutable events, two layers of deduplication
+# Replicate ClickHouse from its first deployment and deduplicate immutable events
 
 One ClickHouse 26.8 LTS server runs with embedded Keeper. The database uses the `Replicated` engine and tables use `ReplicatedReplacingMergeTree`, so the later 3-Keeper, 2-replica failure drills need no schema change. Events are immutable: one row per harness event, with a deterministic `event_id` in `ORDER BY`, partitioned by the month of the event's own time. Nothing is updated by re-inserting a row (Langfuse moved away from that). Duplicates are stopped twice:
 

@@ -1,21 +1,39 @@
 # Lucius
 
-Lucius reads my coding-agent sessions and tells me what to change: how context gets spent, which model and effort suit each role, which skills earn their place, which errors keep coming back, and which subscriptions pay off. Every recommendation comes with its evidence, and every change I apply gets measured afterwards.
+Lucius is a self-hosted advisor for individuals running interactive or autonomous agent harnesses. The goal is to spot what deserves attention, explain it with evidence and measure whether a configuration change helped.
 
 Named after Lucius Fox, who picks the right gear for each job and manages the budget.
 
-Status: Phase 0. The stack and phases are decided in [`docs/adr/`](docs/adr/); terms are in [`GLOSSARY.md`](GLOSSARY.md). Private for now.
+## Available today
+
+`lucius report` reads local omp session files. It reports usage, context, harness calls, tool errors, request end reasons, reasoning effort and session costs. Output is JSON by default, or a table for reading in a terminal.
+
+```sh
+lucius report --local ~/.omp/agent/sessions --since 7d --format table
+```
+
+## First web release (planned)
+
+Open a private page to see findings first, then an overview and the sessions behind them. Start with one approved directory and one useful finding. Combine sources with filters and show when each was last read. Read-only access discovery comes before building the page. The collector and databases can wait.
+
+See [architecture decisions](docs/adr/) and the [glossary](GLOSSARY.md).
 
 ## Development
 
-Needs [mise](https://mise.jdx.dev/) and Docker.
+Build and try the CLI with [mise](https://mise.jdx.dev/). No running database is required.
 
 ```sh
 mise install
-cp .env.example .env    # then set the MySQL and ClickHouse passwords
-mise run stack:up       # MySQL 8.4 and ClickHouse 26.8 with embedded Keeper
+mise run build
+bin/lucius report --local specifications/testdata/omp/happy-path/sessions --format table
 mise run check          # what CI runs
-mise run build && bin/lucius version
+```
+
+For storage work, Docker Compose starts MySQL 8.4 and ClickHouse 26.8 with embedded Keeper:
+
+```sh
+cp .env.example .env    # then set the MySQL and ClickHouse passwords
+mise run stack:up
 ```
 
 Tests come in tiers:

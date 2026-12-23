@@ -1,11 +1,11 @@
 # Lucius
 
-Lucius collects coding-agent sessions from several machines and turns them into evidence-backed configuration advice that is applied and then measured.
+Lucius helps individuals use evidence from agent harnesses to decide what to change and measure whether it helped.
 
 ## Sources and sessions
 
 **Harness**:
-A coding-agent program that produces sessions, such as omp, Claude Code or Codex.
+Software that runs an agent interactively or autonomously, such as omp, Claude Code or Codex.
 _Avoid_: agent, tool, client
 
 **Machine**:
@@ -13,12 +13,12 @@ A computer, or a sandbox guest on one, where a **Harness** runs.
 _Avoid_: host, node
 
 **Source**:
-One **Harness** on one **Machine**, registered with its own token; every **Raw batch** belongs to exactly one.
+One installation of a **Harness** on one **Machine**, independent of how Lucius reads its **Sessions**.
 _Avoid_: client, collector, device
 
 **Session**:
-One conversation in a **Harness**, from start to exit, identified by the harness's own session id.
-_Avoid_: run, conversation, thread
+One conversation or autonomous run, identified within its **Source** by the **Harness**'s session id.
+_Avoid_: thread
 
 **Main session**:
 A **Session** started independently of delegated work.
@@ -31,7 +31,7 @@ _Avoid_: child, task
 The named configuration a **Harness** uses to perform delegated work in a **Subagent session**.
 
 **Project**:
-The working directory a **Session** ran in.
+The working directory a **Session** ran in, when applicable. A **Session** need not have a project.
 _Avoid_: repo, workspace, folder
 
 **Request**:
