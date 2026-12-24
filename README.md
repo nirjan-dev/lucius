@@ -49,3 +49,11 @@ Tests come in tiers:
 Acceptance tests are named `TestAcceptance…` and run a specification from `specifications/` through a driver. Property tests are named `TestProperty…` and use [rapid](https://pkg.go.dev/pgregory.net/rapid); a failing one writes its shrunk input under `testdata/rapid/` (ignored by git). Tests that start containers skip themselves under `-short`. Fixtures are synthetic; see [`testdata/omp/README.md`](testdata/omp/README.md).
 
 `mise tasks` lists the other tasks.
+
+## Project history
+
+This repository preserves the development history of Lucius, including merge structure and original authorship. Before publication, the maintainer replaced private usage measurements with synthetic examples, removed identifying details and rewrote references to earlier reviews. Signatures on the migrated commits attest to these sanitised versions, not the original commits.
+
+## License
+
+Lucius is licensed under the [Apache License, Version 2.0](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.txt) for software included in the CLI.
