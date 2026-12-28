@@ -70,3 +70,38 @@ run = "docker compose exec clickhouse sh -c 'exec clickhouse-client --user luciu
 [tasks.image]
 description = "Build the container image"
 run = "docker build -t lucius:dev ."
+
+[tasks."release:build"]
+description = "Build the release files into bin/release (needs VERSION=vX.Y.Z)"
+run = '''
+: "${VERSION:?set VERSION, for example VERSION=v0.1.0}"
+echo "building $VERSION"
+mkdir -p bin/release
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 \
+go build -trimpath -buildvcs=false -ldflags="-s -X main.version=$VERSION" \
+-o bin/release/lucius-linux-amd64 ./cmd/lucius
+cp LICENSE THIRD_PARTY_NOTICES.txt bin/release
+cd bin/release
+sha256sum lucius-linux-amd64 >SHA256SUMS
+echo "Finished building release successfully!!"
+'''
+
+[tasks."release:check"]
+description = "Checks the release files in bin/release (needs VERSION=vX.Y.Z)"
+run = '''
+: "${VERSION:?set VERSION, for example VERSION=v0.1.0}"
+
+echo "checking checksum"
+(cd bin/release && sha256sum -c SHA256SUMS)
+
+echo "checking version"
+[ "$(bin/release/lucius-linux-amd64 version)" = "$VERSION" ]
+
+echo "checking static linking"
+ldd bin/release/lucius-linux-amd64 2>&1 | grep -q 'not a dynamic executable'
+
+echo "checking report"
+bin/release/lucius-linux-amd64 report --local specifications/testdata/omp/happy-path/sessions --format table | grep -q 'acme/large-1 .* 5 .* 25,650 '
+
+echo "checks passed successfully!!"
+'''
