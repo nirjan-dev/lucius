@@ -12,6 +12,33 @@ Named after Lucius Fox, who picks the right gear for each job and manages the bu
 lucius report --local ~/.omp/agent/sessions --since 7d --format table
 ```
 
+## Install, upgrade or roll back
+
+Lucius runs on Linux amd64. Pick a version from the [releases page](https://github.com/nirjan-dev/lucius/releases), set it on the first line and run:
+
+```sh
+VERSION=v0.1.0 sh -c '
+  set -eu
+  url="https://github.com/nirjan-dev/lucius/releases/download/$VERSION"
+  mkdir -p ~/.local/bin
+  dir=$(mktemp -d ~/.local/bin/.lucius.XXXXXX)
+  cleanup() { rm -rf "$dir"; }
+  trap cleanup EXIT
+  cd "$dir"
+  curl -fsSLO "$url/lucius-linux-amd64"
+  curl -fsSLO "$url/SHA256SUMS"
+  sha256sum -c SHA256SUMS
+  chmod +x lucius-linux-amd64
+  [ "$(./lucius-linux-amd64 version)" = "$VERSION" ] || { echo "unexpected version" >&2; exit 1; }
+  mv lucius-linux-amd64 ~/.local/bin/lucius
+  echo "installed lucius $VERSION"
+'
+```
+
+Upgrading and rolling back are the same command with a different version. If any step fails, the `lucius` you already have stays in place. If your shell can't find `lucius` afterwards, add `~/.local/bin` to your `PATH`.
+
+The checksum catches a damaged download. It doesn't prove who published the file, because it comes from the same release: installing Lucius means trusting GitHub and this repository.
+
 ## First web release (planned)
 
 Open a private page to see findings first, then an overview and the sessions behind them. Start with one approved directory and one useful finding. Combine sources with filters and show when each was last read. Read-only access discovery comes before building the page. The collector and databases can wait.
