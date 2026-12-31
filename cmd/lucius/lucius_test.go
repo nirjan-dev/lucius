@@ -17,6 +17,13 @@ func TestAcceptanceReportCLI(t *testing.T) {
 	specifications.ReportSpecification(t, justRecorded{cli.Driver{Binary: bin, Dir: t.TempDir()}})
 }
 
+func TestAcceptanceFindingsCLI(t *testing.T) {
+	bin := buildCLI(t)
+	specifications.FindingsSpecification(t, func(t *testing.T) specifications.Lucius {
+		return justRecorded{cli.Driver{Binary: bin, Dir: t.TempDir()}}
+	})
+}
+
 // justRecorded keeps the promise Lucius.Ship makes: before shipping, it moves
 // every time in the sessions so that the newest request finished just now.
 type justRecorded struct {

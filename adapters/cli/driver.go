@@ -267,21 +267,50 @@ func sinceFlag(period time.Duration) (string, error) {
 	return "", fmt.Errorf("--since takes whole hours or days, not %s", period)
 }
 
-func (d Driver) report(flags ...string) (usage.Report, error) {
+// run decodes what a command prints as JSON into out.
+func (d Driver) run(out any, command string, flags ...string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	args := append([]string{"report", "--local", d.Dir, "--format", "json"}, flags...)
+	args := append([]string{command, "--local", d.Dir, "--format", "json"}, flags...)
 	var stdout, stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, d.Binary, args...)
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
-		return usage.Report{}, fmt.Errorf("lucius report: %w: %s", err, stderr.String())
+		return fmt.Errorf("lucius %s: %w: %s", command, err, stderr.String())
 	}
+	if err := json.Unmarshal(stdout.Bytes(), out); err != nil {
+		return fmt.Errorf("decode lucius %s: %w", command, err)
+	}
+	return nil
+}
 
+// Findings returns the kinds only: the wording is checked in the CLI's own
+// tests.
+func (d Driver) Findings() (found, unjudged []usage.FindingKind, err error) {
+	type rule struct {
+		Kind usage.FindingKind `json:"kind"`
+	}
+	var out struct {
+		Findings          []rule `json:"findings"`
+		NotEnoughEvidence []rule `json:"not_enough_evidence"`
+	}
+	if err := d.run(&out, "findings"); err != nil {
+		return nil, nil, err
+	}
+	for _, r := range out.Findings {
+		found = append(found, r.Kind)
+	}
+	for _, r := range out.NotEnoughEvidence {
+		unjudged = append(unjudged, r.Kind)
+	}
+	return found, unjudged, nil
+}
+
+func (d Driver) report(flags ...string) (usage.Report, error) {
 	var out reportJSON
-	if err := json.Unmarshal(stdout.Bytes(), &out); err != nil {
-		return usage.Report{}, fmt.Errorf("decode lucius report: %w", err)
+	if err := d.run(&out, "report", flags...); err != nil {
+		return usage.Report{}, err
 	}
 	report := usage.Report{Period: usage.Period{From: out.Period.From, To: out.Period.To}}
 	for _, m := range out.Models {

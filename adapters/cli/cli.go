@@ -4,7 +4,6 @@ package cli
 
 import (
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -207,10 +206,14 @@ type modelOutput struct {
 	CacheHitRate int64       `json:"cache_hit_rate_bps"`
 }
 
+func newPeriodOutput(p usage.Period) periodOutput {
+	return periodOutput{From: p.From, To: p.To}
+}
+
 func newReportOutput(r usage.Report) reportOutput {
 	out := reportOutput{
 		Models:            []modelOutput{}, // [] rather than null when empty
-		Period:            periodOutput{From: r.Period.From, To: r.Period.To},
+		Period:            newPeriodOutput(r.Period),
 		Context:           newContextOutput(r.Context),
 		HarnessCalls:      make([]harnessCallOutput, len(r.HarnessCalls)),
 		Tools:             make([]toolOutput, len(r.Tools)),
@@ -377,6 +380,50 @@ func newSizeBandOutput(b usage.SizeBand) sizeBandOutput {
 	return sizeBandOutput{Requests: b.Requests, PromptTokens: b.PromptTokens, Share: int64(b.Share), Cost: json.Number(dollars(b.Cost))}
 }
 
+// reportWithFindingsOutput is what `lucius report --with-findings` prints: the
+// report's own keys, then the findings.
+type reportWithFindingsOutput struct {
+	reportOutput
+	findingsOutput
+}
+
+// findingsOutput is worded for a person or a model to read; the numbers
+// behind it are in the report.
+type findingsOutput struct {
+	Findings          []findingOutput  `json:"findings"`
+	NotEnoughEvidence []unjudgedOutput `json:"not_enough_evidence"`
+}
+
+type findingOutput struct {
+	Kind     string   `json:"kind"`
+	Claim    string   `json:"claim"`
+	Evidence []string `json:"evidence"`
+	Try      string   `json:"try"`
+	Limits   string   `json:"limits"`
+}
+
+type unjudgedOutput struct {
+	Kind   string `json:"kind"`
+	Reason string `json:"reason"`
+}
+
+func newFindingsOutput(f usage.Findings) findingsOutput {
+	out := findingsOutput{
+		Findings:          make([]findingOutput, len(f.Found)),
+		NotEnoughEvidence: make([]unjudgedOutput, len(f.Unjudged)),
+	}
+	for i, finding := range f.Found {
+		text := describe(finding)
+		out.Findings[i] = findingOutput{
+			Kind: string(finding.Kind()), Claim: text.claim, Evidence: text.evidence, Try: text.try, Limits: text.limits,
+		}
+	}
+	for i, u := range f.Unjudged {
+		out.NotEnoughEvidence[i] = unjudgedOutput{Kind: string(u.Kind), Reason: gapText(u.Gap)}
+	}
+	return out
+}
+
 // dollars writes an amount exactly, without float64: 99650000 nano-dollars is
 // "0.09965", and whole amounts have no decimal point.
 func dollars(n usage.NanoUSD) string {
@@ -394,7 +441,8 @@ func dollars(n usage.NanoUSD) string {
 const HelpText = `Usage: lucius <command>
 
 Commands:
-  report    print the usage report (--local <sessions dir> [--format json|table] [--since <period>])
+  report    print the usage report (--local <sessions dir> [--format json|table] [--since <period>] [--with-findings])
+  findings  print only what deserves attention (--local <sessions dir> [--format json|table] [--since <period>])
   version   print the version
   help      show this help
 `
@@ -406,8 +454,8 @@ func (a *App) Run(args []string) error {
 	}
 
 	switch args[0] {
-	case "report":
-		return a.handleReportCommand(args)
+	case "report", "findings":
+		return a.handleReportCommand(args[0], args[1:])
 	case "version":
 		_, err := fmt.Fprintln(a.Out, a.Version)
 		return err
@@ -419,8 +467,10 @@ func (a *App) Run(args []string) error {
 	}
 }
 
-func (a *App) handleReportCommand(args []string) error {
-	flags := flag.NewFlagSet("report", flag.ContinueOnError)
+// handleReportCommand runs report and findings, which build the same report
+// and differ only in what they print.
+func (a *App) handleReportCommand(command string, args []string) error {
+	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 
 	local := flags.String("local", "", "sessions directory to report on")
@@ -431,19 +481,24 @@ func (a *App) handleReportCommand(args []string) error {
 		return err
 	})
 
-	if err := flags.Parse(args[1:]); err != nil {
-		return fmt.Errorf("report: %w", err)
+	withFindings := false
+	if command == "report" {
+		flags.BoolVar(&withFindings, "with-findings", false, "print the findings too")
+	}
+
+	if err := flags.Parse(args); err != nil {
+		return fmt.Errorf("%s: %w", command, err)
 	}
 
 	if *local == "" {
-		return errors.New("report: --local is required")
+		return fmt.Errorf("%s: --local is required", command)
 	}
 	if *format != "json" && *format != "table" {
-		return fmt.Errorf("report: unsupported format %q", *format)
+		return fmt.Errorf("%s: unsupported format %q", command, *format)
 	}
 
 	if flags.NArg() > 0 {
-		return fmt.Errorf("report: unexpected arguments %q", flags.Args())
+		return fmt.Errorf("%s: unexpected arguments %q", command, flags.Args())
 	}
 
 	var period usage.Period
@@ -466,7 +521,21 @@ func (a *App) handleReportCommand(args []string) error {
 		return err
 	}
 	if *format == "table" {
-		return writeTable(a.Out, report)
+		if command == "findings" {
+			return writeFindings(a.Out, report)
+		}
+		return writeTable(a.Out, report, withFindings)
 	}
-	return json.NewEncoder(a.Out).Encode(newReportOutput(report))
+
+	out := json.NewEncoder(a.Out)
+	switch {
+	case command == "findings":
+		return out.Encode(struct {
+			Period periodOutput `json:"period"`
+			findingsOutput
+		}{newPeriodOutput(report.Period), newFindingsOutput(report.Findings)})
+	case withFindings:
+		return out.Encode(reportWithFindingsOutput{newReportOutput(report), newFindingsOutput(report.Findings)})
+	}
+	return out.Encode(newReportOutput(report))
 }

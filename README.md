@@ -12,6 +12,14 @@ Named after Lucius Fox, who picks the right gear for each job and manages the bu
 lucius report --local ~/.omp/agent/sessions --since 7d --format table
 ```
 
+`lucius findings` takes the same options and prints only what deserves attention: long conversations, costly background features, a session that dominates cost, heavy tool definitions and instructions, and models whose requests often fail. Each finding shows its evidence, one change to try and what the data can't tell you. It also says which checks lacked the evidence to judge. The limits are starting points, not research results.
+
+```sh
+lucius findings --local ~/.omp/agent/sessions --since 30d --format table
+```
+
+To print both, use `lucius report --with-findings`.
+
 ## Install, upgrade or roll back
 
 Lucius runs on Linux amd64. Pick a version from the [releases page](https://github.com/nirjan-dev/lucius/releases), set it on the first line and run:
