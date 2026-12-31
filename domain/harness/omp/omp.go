@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"path"
+	"slices"
 	"time"
 
 	"github.com/nirjan-dev/lucius/domain/usage"
@@ -49,10 +50,14 @@ type Entries struct {
 // ReadSessions reads the omp files under sessions. The period filters requests
 // (including their tool calls) and compactions by entry time, not sessions
 // by start time. Byte-identical files count once. Any other repeated session
-// ID is an error.
+// ID is an error. Entries a fork copied count once, in the session that
+// started first.
 func ReadSessions(sessions fs.FS, period usage.Period) (Entries, error) {
 	files, err := findSessionFiles(sessions)
 	if err != nil {
+		return Entries{}, err
+	}
+	if err := sortByStart(sessions, files); err != nil {
 		return Entries{}, err
 	}
 
@@ -61,8 +66,9 @@ func ReadSessions(sessions fs.FS, period usage.Period) (Entries, error) {
 		byID:   make(map[string]sessionSource),
 		copies: make(map[string]string),
 	}
+	counted := make(countedEntries)
 	for _, file := range files {
-		if err := entries.readSessionFile(sessions, file, period, sources); err != nil {
+		if err := entries.readSessionFile(sessions, file, period, sources, counted); err != nil {
 			return Entries{}, err
 		}
 	}
@@ -70,7 +76,66 @@ func ReadSessions(sessions fs.FS, period usage.Period) (Entries, error) {
 	return entries, nil
 }
 
-func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usage.Period, sources sessionSources) (err error) {
+// countedEntries are the entries already counted, in any session.
+type countedEntries map[entryKey]struct{}
+
+// add reports whether the entry is new, and remembers it. Without an ID, a
+// copy can't be told from another entry, so it always counts.
+func (counted countedEntries) add(key entryKey) bool {
+	if key.id == "" {
+		return true
+	}
+	if _, seen := counted[key]; seen {
+		return false
+	}
+	counted[key] = struct{}{}
+	return true
+}
+
+// sortByStart puts the session that started first ahead of its forks. Files
+// that started together keep their order.
+func sortByStart(sessions fs.FS, files []string) error {
+	starts := make(map[string]time.Time, len(files))
+	for _, file := range files {
+		start, err := startOf(sessions, file)
+		if err != nil {
+			return err
+		}
+		starts[file] = start
+	}
+	slices.SortStableFunc(files, func(a, b string) int { return starts[a].Compare(starts[b]) })
+	return nil
+}
+
+// startOf is the time of the file's first session header, or zero if it has
+// none.
+func startOf(sessions fs.FS, file string) (start time.Time, err error) {
+	openedFile, err := sessions.Open(file)
+	if err != nil {
+		return time.Time{}, err
+	}
+	defer func() { err = errors.Join(err, openedFile.Close()) }()
+
+	reader := bufio.NewReader(openedFile)
+	for {
+		line, err := reader.ReadBytes('\n')
+		if errors.Is(err, io.EOF) {
+			return time.Time{}, nil
+		}
+		if err != nil {
+			return time.Time{}, fmt.Errorf("omp: read %s: %w", file, err)
+		}
+		entry, key, ok := decodeEntry(line)
+		if !ok {
+			continue
+		}
+		if header, isHeader := entry.(sessionHeader); isHeader && header.ID != "" {
+			return key.at, nil
+		}
+	}
+}
+
+func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usage.Period, sources sessionSources, counted countedEntries) (err error) {
 	openedFile, err := sessions.Open(file)
 	if err != nil {
 		return err
@@ -92,10 +157,11 @@ func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usag
 			return fmt.Errorf("omp: read %s: %w", file, err)
 		}
 
-		entry, at, ok := decodeEntry(readLine)
+		entry, key, ok := decodeEntry(readLine)
 		if !ok {
 			continue
 		}
+		at := key.at
 
 		// A session's identity can be recorded long before its first request
 		// in the period.
@@ -128,26 +194,28 @@ func (entries *Entries) readSessionFile(sessions fs.FS, file string, period usag
 		case userPrompt:
 			next.firstAfterUserPrompt = true
 		case assistantReply:
+			count = count && counted.add(key)
 			if count {
 				entries.Requests = append(entries.Requests, e.request(session.ID, next, effort))
 			}
 			if session != nil {
 				entries.ToolCalls = e.appendToolCalls(entries.ToolCalls, session.ID, at, records, count)
 			}
-			// Even an excluded reply consumes the first reply of a session or prompt.
+			// Even an excluded or copied reply consumes the first reply of a
+			// session or prompt.
 			next = assistantPosition{afterContextBreak: !count}
 		case toolResultEntry:
 			if id := e.Message.ToolCallID; session != nil && id != "" {
 				records[id] = append(records[id], toolRecord{name: e.Message.ToolName, result: &e})
 			}
 		case harnessCall:
-			if count {
+			if count && counted.add(key) {
 				entries.Requests = append(entries.Requests, e.request(session.ID))
 			}
 		case compactionEntry:
 			// File order determines adjacency, even when the period excludes the entry.
 			next.afterContextBreak = true
-			if count {
+			if count && counted.add(key) {
 				entries.Compactions = append(entries.Compactions, e.compaction())
 			}
 		}

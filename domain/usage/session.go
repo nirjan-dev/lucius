@@ -33,7 +33,7 @@ type SessionTotals struct {
 	TotalTokens              int64
 	Cost                     NanoUSD
 	CostIncludingSubagents   NanoUSD
-	StartupPromptTokens      *int64   // nil when the first assistant request is outside the period
+	StartupPromptTokens      *int64   // nil when the first assistant request is outside the period or copied from another session
 	PeakPromptTokens         *int64   // nil when there are no assistant requests in the period
 	MessagesGrowthPerRequest *float64 // nil when no consecutive prompts are comparable
 }

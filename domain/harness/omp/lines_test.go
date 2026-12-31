@@ -56,6 +56,24 @@ const (
 	assistantMedium1 = `{"type":"message","id":"e8","parentId":"e7","timestamp":"2026-11-02T10:02:05.000Z","message":{"role":"assistant","provider":"acme","model":"medium-1","usage":{"input":700,"output":150,"cacheRead":2000,"cacheWrite":300,"cost":{"total":0.00405}}}}`
 )
 
+// withEntryID gives a line its own ID. Lines with the same ID and time are
+// copies of one entry, even in different sessions.
+func withEntryID(line, id string) string {
+	before, rest, _ := strings.Cut(line, `"id":"`)
+	_, after, _ := strings.Cut(rest, `"`)
+	return before + `"id":"` + id + `"` + after
+}
+
+// Forks made after header1's requests. omp copies the earlier entries
+// unchanged, then adds the fork's own replies.
+var (
+	lateForkHeader  = strings.Replace(forkHeader, "10:00:01", "10:02:30", 1)
+	laterForkHeader = strings.NewReplacer(`"id":"s3"`, `"id":"s4"`, "10:00:01", "10:03:30").Replace(forkHeader)
+
+	forkReply      = strings.NewReplacer(`"id":"c8"`, `"id":"f1"`, "10:02:05", "10:03:00").Replace(assistantMedium1NoToolSchemas)
+	laterForkReply = strings.NewReplacer(`"id":"c8"`, `"id":"f2"`, "10:02:05", "10:04:00").Replace(assistantMedium1NoToolSchemas)
+)
+
 // Requests with and without a context composition. omp writes a
 // contextSnapshot on every request that finished (stopReason toolUse or
 // stop) and none on aborted or failed ones. Its promptTokens equals input +

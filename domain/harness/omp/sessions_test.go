@@ -98,7 +98,7 @@ func TestReportProjectInstructions(t *testing.T) {
 			userAt, assistantLarge1WithSnapshot, assistantLarge2WithSnapshot,
 			userAt, assistantLarge1Aborted, assistantMedium1NoToolSchemas),
 		sessionDir + "Explore.jsonl": file(blogTaskHeader, initScout,
-			userAt, assistantLarge2WithSnapshot, resultAt, assistantMedium1NoToolSchemas),
+			userAt, withEntryID(assistantLarge2WithSnapshot, "t1"), resultAt, withEntryID(assistantMedium1NoToolSchemas, "t2")),
 	}
 
 	t.Run("a delegated prompt is measured in its own project when its first reply finishes", func(t *testing.T) {

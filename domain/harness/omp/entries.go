@@ -177,22 +177,31 @@ func (toolResultEntry) sessionEntry()     {}
 func (harnessCall) sessionEntry()         {}
 func (compactionEntry) sessionEntry()     {}
 
-// envelope is the part of every line that says which kind it is and when
-// omp wrote it.
+// entryKey identifies an entry across session files: a fork copies earlier
+// entries with their IDs and times. The ID is empty if omp recorded none.
+type entryKey struct {
+	id string
+	at time.Time // UTC, so equal times are equal keys
+}
+
+// envelope is the part of every line that says which kind it is, which entry
+// it is and when omp wrote it.
 type envelope struct {
 	Type      string
+	ID        string
 	Timestamp time.Time
 	Message   struct{ Role string }
 }
 
 // decodeEntry reads a line as the kind its envelope names, with the line's
-// time. ok is false for kinds Lucius doesn't read, for lines without a usable
-// time, and for lines that aren't valid for their kind.
-func decodeEntry(line []byte) (entry sessionEntry, at time.Time, ok bool) {
+// ID and time. ok is false for kinds Lucius doesn't read, for lines without a
+// usable time, and for lines that aren't valid for their kind.
+func decodeEntry(line []byte) (entry sessionEntry, key entryKey, ok bool) {
 	var e envelope
 	if json.Unmarshal(line, &e) != nil || e.Timestamp.IsZero() {
-		return nil, time.Time{}, false
+		return nil, entryKey{}, false
 	}
+	key = entryKey{id: e.ID, at: e.Timestamp.UTC()}
 	switch {
 	case e.Type == "session":
 		entry, ok = decodeAs[sessionHeader](line)
@@ -202,10 +211,10 @@ func decodeEntry(line []byte) (entry sessionEntry, at time.Time, ok bool) {
 		entry, ok = decodeAs[thinkingLevelChange](line)
 		if !ok {
 			// A malformed change still ends the previous level.
-			return thinkingLevelChange{}, e.Timestamp, true
+			return thinkingLevelChange{}, key, true
 		}
 	case e.Type == "message" && e.Message.Role == "user":
-		return userPrompt{}, e.Timestamp, true
+		return userPrompt{}, key, true
 	case e.Type == "message" && e.Message.Role == "assistant":
 		entry, ok = decodeAs[assistantReply](line)
 	case e.Type == "message" && e.Message.Role == "toolResult":
@@ -215,7 +224,7 @@ func decodeEntry(line []byte) (entry sessionEntry, at time.Time, ok bool) {
 	case e.Type == "compaction":
 		entry, ok = decodeAs[compactionEntry](line)
 	}
-	return entry, e.Timestamp, ok
+	return entry, key, ok
 }
 
 // decodeAs reads a line as the kind T.

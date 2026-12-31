@@ -25,7 +25,8 @@ type Request struct {
 	// order, before any period filter is applied.
 	FirstAssistant bool
 	// AfterContextBreak marks the next assistant request after a compaction
-	// or an assistant request excluded from the report period.
+	// or an assistant request that isn't counted in this session: outside the
+	// report period, or copied from another session.
 	AfterContextBreak bool
 	// FirstAfterUserPrompt marks the first assistant request after a user
 	// prompt, even if that request has no context composition.

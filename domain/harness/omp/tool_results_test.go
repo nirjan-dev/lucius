@@ -32,7 +32,7 @@ func TestReadSessionsMatchesToolResults(t *testing.T) {
 		{"missing IDs never join", []string{noID, noIDResult}, []*usage.ToolResult{nil}},
 		{"incompatible names", []string{readReply, searchResult}, []*usage.ToolResult{nil}},
 		{"separate sessions", []string{readReply, taskHeader, resultAt}, []*usage.ToolResult{nil}},
-		{"first session has its own result", []string{readReply, failure, taskHeader, readReply, resultAt}, []*usage.ToolResult{failed, success}},
+		{"first session has its own result", []string{readReply, failure, taskHeader, withEntryID(readReply, "t1"), resultAt}, []*usage.ToolResult{failed, success}},
 		{"different names, mixed order", []string{searchResult, readReply, search, resultAt}, []*usage.ToolResult{success, failed}},
 		{"same name, consecutive pairs", []string{readReply, failure, retryRead, resultAt}, []*usage.ToolResult{failed, success}},
 		{"retry has no result", []string{readReply, failure, retryRead}, []*usage.ToolResult{failed, nil}},

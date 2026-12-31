@@ -80,7 +80,7 @@ func TestReadSessionsReasoningEffort(t *testing.T) {
 	sessions := singleSession([]string{
 		autoHigh, assistantLarge1, userAt, harnessCallSmall1, assistantLarge2,
 		modelChange, compaction1, thinking, assistantMedium1, effortChange("off"), assistantLarge1Aborted,
-		taskHeader, assistantLarge2,
+		taskHeader, withEntryID(assistantLarge2, "t1"),
 	})
 	got, err := omp.ReadSessions(sessions, usage.Period{From: nov2At("10:00:31.000")})
 	assert.NoError(t, err)
@@ -109,7 +109,7 @@ func TestPropertyEffortAppliesUntilNextChange(t *testing.T) {
 			level := levels.Draw(t, "effort")
 			lines = append(lines, effortChange(level))
 			for range rapid.IntRange(0, 4).Draw(t, "requests") {
-				lines = append(lines, assistantLarge1)
+				lines = append(lines, assistantWithoutID)
 				want = append(want, usage.Effort(level))
 			}
 		}

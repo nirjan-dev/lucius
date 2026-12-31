@@ -11,7 +11,7 @@ import (
 
 func TestReportTools(t *testing.T) {
 	// The replayed subagent and the parent use the same call ID.
-	scout := file(taskHeader, initScout, readReply, readStart, resultAt)
+	scout := file(taskHeader, initScout, withEntryID(readReply, "t1"), readStart, resultAt)
 	sessions := fstest.MapFS{
 		mainSessionPath:              file(header1, readStart, readReply, resultAt),
 		sessionDir + "Explore.jsonl": scout,
