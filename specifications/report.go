@@ -15,6 +15,9 @@ type Lucius interface {
 	Ship(sessions fs.FS) error
 	Report() (usage.Report, error)
 	ReportForTheLast(period time.Duration) (usage.Report, error)
+	// Findings names the rules that found something and the rules that
+	// lacked the evidence to judge.
+	Findings() (found, unjudged []usage.FindingKind, err error)
 }
 
 func ReportSpecification(t *testing.T, lucius Lucius) {

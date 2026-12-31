@@ -15,14 +15,17 @@ import (
 	"github.com/nirjan-dev/lucius/domain/usage"
 )
 
-// writeTable prints r for a person to read. Times are in UTC, shares in
-// percent to one decimal place, and costs exact.
-func writeTable(w io.Writer, r usage.Report) error {
+// writeTable prints r for a person to read, with the findings first if asked
+// for. Times are in UTC, shares in percent to one decimal place, and costs
+// exact.
+func writeTable(w io.Writer, r usage.Report, withFindings bool) error {
 	c := r.Context
 	sessions, sessionContext := sessionTables(r.Sessions)
-	sections := []string{
-		"Period: " + periodText(r.Period),
-		"",
+	sections := []string{"Period: " + periodText(r.Period), ""}
+	if withFindings {
+		sections = append(sections, findingsText(r.Findings), "")
+	}
+	sections = append(sections,
 		"MODELS",
 		modelsTable(r.Models),
 		"",
@@ -61,7 +64,7 @@ func writeTable(w io.Writer, r usage.Report) error {
 		"",
 		"SESSION CONTEXT",
 		sessionContext,
-	}
+	)
 	_, err := io.WriteString(w, strings.Join(sections, "\n")+"\n")
 	return err
 }

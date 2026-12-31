@@ -82,6 +82,7 @@ type Report struct {
 	Reasoning         []ReasoningTotals
 	SessionGroups     SessionGroups
 	Sessions          []SessionTotals
+	Findings          Findings
 }
 
 // Period is the span of time a report covers: requests that finished at or

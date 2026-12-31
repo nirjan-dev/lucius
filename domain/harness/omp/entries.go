@@ -236,6 +236,24 @@ func decodeAs[T sessionEntry](line []byte) (sessionEntry, bool) {
 	return kind, true
 }
 
+// settings are the omp settings a recommendation can point to.
+var settings = usage.HarnessSettings{
+	TurnOff:        turnOffSetting,
+	CompactEarlier: "compaction.thresholdTokens",
+}
+
+func turnOffSetting(purpose string) string {
+	switch purpose {
+	case "composer-prediction":
+		return "composer.predictions: false"
+	case "recap":
+		return "recap.enabled: false"
+	case "job-widget", "job-caption":
+		return "async.widgets: false"
+	}
+	return ""
+}
+
 // session takes its identity and start time from the header, not the file path.
 func (h sessionHeader) session(at time.Time) usage.Session {
 	project := path.Base(path.Clean(h.CWD))

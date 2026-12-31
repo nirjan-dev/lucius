@@ -25,7 +25,7 @@ func Report(sessions fs.FS, period usage.Period) (usage.Report, error) {
 	if err != nil {
 		return usage.Report{}, err
 	}
-	return usage.Report{
+	report := usage.Report{
 		Models:            usage.Totals(entries.Requests),
 		Period:            period,
 		Context:           usage.ContextOf(entries.Requests, entries.Compactions),
@@ -35,7 +35,9 @@ func Report(sessions fs.FS, period usage.Period) (usage.Report, error) {
 		Reasoning:         usage.ReasoningOf(entries.Requests),
 		SessionGroups:     usage.SessionGroupsOf(rows, entries.Requests),
 		Sessions:          rows,
-	}, nil
+	}
+	report.Findings = usage.FindingsOf(&report, settings)
+	return report, nil
 }
 
 // Entries holds session metadata and the requests, tool calls and compactions
