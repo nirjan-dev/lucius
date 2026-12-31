@@ -2,6 +2,8 @@ package omp_test
 
 import (
 	"bufio"
+	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -53,7 +55,7 @@ func TestReadSessionsMarksTheFirstAssistantBeforeFiltering(t *testing.T) {
 	// the same file. Its title comes first and its replies are out of clock order.
 	sessions := fstest.MapFS{mainSessionPath: file(
 		header1, assistantLarge1, assistantLarge2,
-		taskHeader, harnessCallSmall1, assistantMedium1, assistantLarge2,
+		taskHeader, harnessCallSmall1, assistantMedium1, withEntryID(assistantLarge2, "t1"),
 	)}
 	got, err := omp.ReadSessions(sessions, usage.Period{From: nov2At("10:01:20.000")})
 	assert.NoError(t, err)
@@ -73,7 +75,7 @@ func TestReadSessionsKeepsContextBreaksInFileOrder(t *testing.T) {
 	sessions := fstest.MapFS{mainSessionPath: file(
 		header1, assistantLarge2, compaction1, harnessCallSmall1, assistantMedium1NoToolSchemas,
 		assistantLarge1WithSnapshot, assistantLarge1Aborted, harnessCallSmall1, assistantMedium1,
-		compaction1, taskHeader, assistantLarge2,
+		compaction1, taskHeader, withEntryID(assistantLarge2, "t1"),
 	)}
 	period := usage.Period{From: nov2At("10:01:20.000"), To: nov2At("10:02:10.000")}
 	got, err := omp.ReadSessions(sessions, period)
@@ -167,6 +169,91 @@ func TestReadSessionsKindAndAgent(t *testing.T) {
 			assert.Equal(t, tc.agent, got.Sessions[0].Agent)
 		})
 	}
+}
+
+func TestReadSessionsCountsForkedHistoryOnce(t *testing.T) {
+	type counted struct {
+		requests, toolCalls []string
+		compactions         int
+	}
+	const forkPath = "--srv-dev-blog--/2026-11-02T10-02-30-000Z_s3.jsonl" // read before s1 in path order
+	history := []string{compaction1, readReply, resultAt, harnessCallSmall1}
+	session := func(header string, own ...string) *fstest.MapFile {
+		return file(slices.Concat([]string{header}, history, own)...)
+	}
+	cases := []struct {
+		name     string
+		sessions fstest.MapFS
+		want     counted
+	}{
+		{
+			name:     "the session that started first keeps the history",
+			sessions: fstest.MapFS{mainSessionPath: session(header1), forkPath: session(lateForkHeader, forkReply)},
+			want:     counted{[]string{"s1/e4", "s1/e9", "s3/f1"}, []string{"s1/call_01"}, 1},
+		},
+		{
+			name: "a fork of a fork adds only its own work",
+			sessions: fstest.MapFS{
+				mainSessionPath: session(header1), forkPath: session(lateForkHeader, forkReply),
+				"a.jsonl": session(laterForkHeader, forkReply, laterForkReply),
+			},
+			want: counted{[]string{"s1/e4", "s1/e9", "s3/f1", "s4/f2"}, []string{"s1/call_01"}, 1},
+		},
+		{
+			name:     "a fork keeps the history when the original is gone",
+			sessions: fstest.MapFS{forkPath: session(lateForkHeader, forkReply)},
+			want:     counted{[]string{"s3/e4", "s3/e9", "s3/f1"}, []string{"s3/call_01"}, 1},
+		},
+		{
+			name: "the same entry ID at another time is not a copy",
+			sessions: fstest.MapFS{
+				mainSessionPath: file(header1, assistantLarge1),
+				forkPath:        file(lateForkHeader, strings.Replace(assistantLarge1, "10:00:30", "10:00:31", 1)),
+			},
+			want: counted{requests: []string{"s1/e4", "s3/e4"}},
+		},
+		{
+			name: "entries without an ID are never copies",
+			sessions: fstest.MapFS{
+				mainSessionPath: file(header1, assistantWithoutID),
+				forkPath:        file(lateForkHeader, assistantWithoutID),
+			},
+			want: counted{requests: []string{"s1/", "s3/"}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			entries, err := omp.ReadSessions(tc.sessions, usage.Period{})
+			assert.NoError(t, err)
+
+			got := counted{compactions: len(entries.Compactions)}
+			for _, r := range entries.Requests {
+				got.requests = append(got.requests, r.SessionID+"/"+r.EntryID)
+			}
+			for _, call := range entries.ToolCalls {
+				got.toolCalls = append(got.toolCalls, call.SessionID+"/"+call.ID)
+				assert.NotZero(t, call.Result)
+			}
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestReadSessionsForkedHistoryStillPrecedesTheForksOwnReply(t *testing.T) {
+	// The fork's own reply neither starts a session nor follows a counted
+	// reply, so it has no start-up prompt and no growth to measure.
+	sessions := fstest.MapFS{
+		mainSessionPath:   file(header1, assistantLarge1WithSnapshot),
+		secondSessionPath: file(lateForkHeader, assistantLarge1WithSnapshot, forkReply),
+	}
+	got, err := omp.ReadSessions(sessions, usage.Period{})
+	assert.NoError(t, err)
+
+	assert.Equal(t, 2, len(got.Requests))
+	own := got.Requests[1]
+	assert.Equal(t, "f1", own.EntryID)
+	assert.False(t, own.FirstAssistant)
+	assert.True(t, own.AfterContextBreak)
 }
 
 func TestReadSessionsSkipsAHeaderWithoutID(t *testing.T) {
