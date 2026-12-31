@@ -37,7 +37,7 @@ Before adding a package, read `docs/adr/0009-package-layout.md`: `adapters/` hol
 
 ## Data
 
-Real sessions stay on the machines that produced them. Only the owner-run Lucius process on the sandbox host may read explicitly approved guest session directories in place, read-only. Work data requires permission. If this is infeasible, stop for a decision; no raw copies, mirrors or broader access. The owner runs host checks and deployments.
+Real sessions stay on the machines that produced them. Only an owner-run Lucius process inside the sandbox that produced the sessions may read an explicitly approved session directory, in place. Lucius must never write to it. Work data requires permission. If this is infeasible, stop for a decision; no raw copies, mirrors or broader access. The owner runs host checks and deployments.
 
 Use synthetic data for access probes and fixtures under `testdata/`, never real transcripts, prompts, paths or accounts. For authorised real-data analysis, report aggregates privately to the owner. Use labelled synthetic examples in the repository, issues and pull requests, not personal measurements. Keep raw content out of logs, UI, issues and chat. Never open credential stores or `history.db`.
 

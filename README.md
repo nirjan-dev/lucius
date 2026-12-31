@@ -49,7 +49,7 @@ The checksum catches a damaged download. It doesn't prove who published the file
 
 ## First web release (planned)
 
-Open a private page to see findings first, then an overview and the sessions behind them. Start with one approved directory and one useful finding. Combine sources with filters and show when each was last read. Read-only access discovery comes before building the page. The collector and databases can wait.
+Open a private page to see findings first, then an overview and the sessions behind them. Start with one approved directory and one useful finding. Combine sources with filters and show when each was last read. Reviewing a terminal report on real sessions comes before building the page. The collector and databases can wait.
 
 See [architecture decisions](docs/adr/) and the [glossary](GLOSSARY.md).
 
